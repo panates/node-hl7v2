@@ -1,6 +1,16 @@
 # Changelog
 
-<!-- rman:documented-up-to 7b2c02fec6f2e08c414bdebc999cd54b906f3c1f -->
+<!-- rman:documented-up-to df22a53344fbc703c99caf5fe2355e6cb8530467 -->
+
+## v2.3.6 (2026-11-30)
+
+### 🧹 Chores
+
+- sync lockfile [skip ci] (e44a7b4)
+- the repository moved to panates/node-hl7v2 (a182558)
+- **deps:** ts-gems 4.0.6, lockfile refreshed (ae33c24)
+
+---
 
 ## v2.3.5 (2026-11-27)
 
