@@ -9,7 +9,7 @@ The definitions of **HL7 v2.1 to v2.9**, generated from HL7's own v2 XML schemas
 
 [`hl7v2`](https://www.npmjs.com/package/hl7v2) reads, writes and validates messages by them.
 
-> **Upgrading from 1.x?** Version 2 changes how values are read and written and adds type checks for typed messages - see [Migrating from v1 to v2](https://github.com/panates/hl7v2/blob/main/docs/MIGRATION-v1-to-v2.md).
+> **Upgrading from 1.x?** Version 2 changes how values are read and written and adds type checks for typed messages - see [Migrating from v1 to v2](https://github.com/panates/node-hl7v2/blob/main/docs/MIGRATION-v1-to-v2.md).
 
 ## Installation
 
@@ -58,11 +58,11 @@ Built the first time a version is used; definitions shared between versions and 
 
 ## Documentation
 
-- [Dictionary](https://github.com/panates/hl7v2/blob/main/docs/dictionary.md) - versions, definitions, enums, tables, extending, how it is built
-- [Dates and numbers](https://github.com/panates/hl7v2/blob/main/docs/dates-and-numbers.md)
-- [Message structures](https://github.com/panates/hl7v2/blob/main/docs/structure.md)
-- [TypeScript](https://github.com/panates/hl7v2/blob/main/docs/typescript.md)
-- [API reference](https://github.com/panates/hl7v2/blob/main/docs/api/dictionary.md)
+- [Dictionary](https://github.com/panates/node-hl7v2/blob/main/docs/dictionary.md) - versions, definitions, enums, tables, extending, how it is built
+- [Dates and numbers](https://github.com/panates/node-hl7v2/blob/main/docs/dates-and-numbers.md)
+- [Message structures](https://github.com/panates/node-hl7v2/blob/main/docs/structure.md)
+- [TypeScript](https://github.com/panates/node-hl7v2/blob/main/docs/typescript.md)
+- [API reference](https://github.com/panates/node-hl7v2/blob/main/docs/api/dictionary.md)
 
 ## Node Compatibility
 
@@ -74,9 +74,9 @@ Available under the [BSD 3-Clause](LICENSE) license. The HL7 v2 XML schemas the 
 
 [npm-image]: https://img.shields.io/npm/v/hl7v2-dictionary.svg
 [npm-url]: https://npmjs.org/package/hl7v2-dictionary
-[ci-test-image]: https://github.com/panates/hl7v2/actions/workflows/test.yml/badge.svg
-[ci-test-url]: https://github.com/panates/hl7v2/actions/workflows/test.yml
-[coveralls-image]: https://img.shields.io/coveralls/panates/hl7v2/dev.svg
-[coveralls-url]: https://coveralls.io/github/panates/hl7v2
+[ci-test-image]: https://github.com/panates/node-hl7v2/actions/workflows/test.yml/badge.svg
+[ci-test-url]: https://github.com/panates/node-hl7v2/actions/workflows/test.yml
+[coveralls-image]: https://img.shields.io/coveralls/panates/node-hl7v2/dev.svg
+[coveralls-url]: https://coveralls.io/github/panates/node-hl7v2
 [downloads-image]: https://img.shields.io/npm/dm/hl7v2-dictionary.svg
 [downloads-url]: https://npmjs.org/package/hl7v2-dictionary

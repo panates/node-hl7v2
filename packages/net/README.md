@@ -9,7 +9,7 @@ An HL7 v2 **MLLP server and client** for Node.js, over TCP or TLS: receive messa
 
 Messages are [`hl7v2`](https://www.npmjs.com/package/hl7v2)'s `HL7Message`.
 
-> **Upgrading from 1.x?** Version 2 changes how values are read and written and adds type checks for typed messages - see [Migrating from v1 to v2](https://github.com/panates/hl7v2/blob/main/docs/MIGRATION-v1-to-v2.md).
+> **Upgrading from 1.x?** Version 2 changes how values are read and written and adds type checks for typed messages - see [Migrating from v1 to v2](https://github.com/panates/node-hl7v2/blob/main/docs/MIGRATION-v1-to-v2.md).
 
 ## Installation
 
@@ -80,13 +80,13 @@ const client = Hl7Client.createTlsClient({ host: 'localhost', port: 2575, ca: ce
 
 ## Documentation
 
-- [Getting started](https://github.com/panates/hl7v2/blob/main/docs/getting-started.md)
-- [Network](https://github.com/panates/hl7v2/blob/main/docs/network.md) - servers, clients, routing, acknowledgment modes, TLS, events
-- [Acknowledgments](https://github.com/panates/hl7v2/blob/main/docs/acknowledgments.md)
-- [Batches](https://github.com/panates/hl7v2/blob/main/docs/batches.md)
-- [API reference](https://github.com/panates/hl7v2/blob/main/docs/api/net.md)
-- [Migrating from v1 to v2](https://github.com/panates/hl7v2/blob/main/docs/MIGRATION-v1-to-v2.md)
-- [Examples](https://github.com/panates/hl7v2/tree/main/examples) - a server and client, TLS, enhanced acknowledgments, a routing gateway, batches
+- [Getting started](https://github.com/panates/node-hl7v2/blob/main/docs/getting-started.md)
+- [Network](https://github.com/panates/node-hl7v2/blob/main/docs/network.md) - servers, clients, routing, acknowledgment modes, TLS, events
+- [Acknowledgments](https://github.com/panates/node-hl7v2/blob/main/docs/acknowledgments.md)
+- [Batches](https://github.com/panates/node-hl7v2/blob/main/docs/batches.md)
+- [API reference](https://github.com/panates/node-hl7v2/blob/main/docs/api/net.md)
+- [Migrating from v1 to v2](https://github.com/panates/node-hl7v2/blob/main/docs/MIGRATION-v1-to-v2.md)
+- [Examples](https://github.com/panates/node-hl7v2/tree/main/examples) - a server and client, TLS, enhanced acknowledgments, a routing gateway, batches
 
 ## Node Compatibility
 
@@ -98,9 +98,9 @@ Available under the [BSD 3-Clause](LICENSE) license.
 
 [npm-image]: https://img.shields.io/npm/v/hl7v2-net.svg
 [npm-url]: https://npmjs.org/package/hl7v2-net
-[ci-test-image]: https://github.com/panates/hl7v2/actions/workflows/test.yml/badge.svg
-[ci-test-url]: https://github.com/panates/hl7v2/actions/workflows/test.yml
-[coveralls-image]: https://img.shields.io/coveralls/panates/hl7v2/dev.svg
-[coveralls-url]: https://coveralls.io/github/panates/hl7v2
+[ci-test-image]: https://github.com/panates/node-hl7v2/actions/workflows/test.yml/badge.svg
+[ci-test-url]: https://github.com/panates/node-hl7v2/actions/workflows/test.yml
+[coveralls-image]: https://img.shields.io/coveralls/panates/node-hl7v2/dev.svg
+[coveralls-url]: https://coveralls.io/github/panates/node-hl7v2
 [downloads-image]: https://img.shields.io/npm/dm/hl7v2-net.svg
 [downloads-url]: https://npmjs.org/package/hl7v2-net

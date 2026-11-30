@@ -37,7 +37,7 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/panates/hl7v2.git",
+    "url": "git+https://github.com/panates/node-hl7v2.git",
     "directory": "packages/dictionary"
   },
   "keywords": [
