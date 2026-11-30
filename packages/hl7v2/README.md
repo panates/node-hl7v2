@@ -9,7 +9,7 @@ HL7 v2 messages for Node.js: parse them, build them, read and write their values
 
 For the network - an MLLP server and client - see [`hl7v2-net`](https://www.npmjs.com/package/hl7v2-net).
 
-> **Upgrading from 1.x?** Version 2 changes how values are read and written and adds type checks for typed messages - see [Migrating from v1 to v2](https://github.com/panates/hl7v2/blob/main/docs/MIGRATION-v1-to-v2.md).
+> **Upgrading from 1.x?** Version 2 changes how values are read and written and adds type checks for typed messages - see [Migrating from v1 to v2](https://github.com/panates/node-hl7v2/blob/main/docs/MIGRATION-v1-to-v2.md).
 
 ## Installation
 
@@ -83,20 +83,20 @@ for (const result of oru.PATIENT_RESULT ?? [])
 
 ## Documentation
 
-- [Getting started](https://github.com/panates/hl7v2/blob/main/docs/getting-started.md)
-- [Messages](https://github.com/panates/hl7v2/blob/main/docs/messages.md) - the model, parsing, building, values
-- [Paths](https://github.com/panates/hl7v2/blob/main/docs/paths.md)
-- [Objects](https://github.com/panates/hl7v2/blob/main/docs/objects.md)
-- [TypeScript](https://github.com/panates/hl7v2/blob/main/docs/typescript.md) - types by version
-- [Message structures](https://github.com/panates/hl7v2/blob/main/docs/structure.md)
-- [Validation](https://github.com/panates/hl7v2/blob/main/docs/validation.md)
-- [Acknowledgments](https://github.com/panates/hl7v2/blob/main/docs/acknowledgments.md)
-- [Character sets and escaping](https://github.com/panates/hl7v2/blob/main/docs/encoding.md)
-- [Dates and numbers](https://github.com/panates/hl7v2/blob/main/docs/dates-and-numbers.md)
-- [Batches](https://github.com/panates/hl7v2/blob/main/docs/batches.md)
-- [API reference](https://github.com/panates/hl7v2/blob/main/docs/api/hl7v2.md)
-- [Migrating from v1 to v2](https://github.com/panates/hl7v2/blob/main/docs/MIGRATION-v1-to-v2.md)
-- [Examples](https://github.com/panates/hl7v2/tree/main/examples)
+- [Getting started](https://github.com/panates/node-hl7v2/blob/main/docs/getting-started.md)
+- [Messages](https://github.com/panates/node-hl7v2/blob/main/docs/messages.md) - the model, parsing, building, values
+- [Paths](https://github.com/panates/node-hl7v2/blob/main/docs/paths.md)
+- [Objects](https://github.com/panates/node-hl7v2/blob/main/docs/objects.md)
+- [TypeScript](https://github.com/panates/node-hl7v2/blob/main/docs/typescript.md) - types by version
+- [Message structures](https://github.com/panates/node-hl7v2/blob/main/docs/structure.md)
+- [Validation](https://github.com/panates/node-hl7v2/blob/main/docs/validation.md)
+- [Acknowledgments](https://github.com/panates/node-hl7v2/blob/main/docs/acknowledgments.md)
+- [Character sets and escaping](https://github.com/panates/node-hl7v2/blob/main/docs/encoding.md)
+- [Dates and numbers](https://github.com/panates/node-hl7v2/blob/main/docs/dates-and-numbers.md)
+- [Batches](https://github.com/panates/node-hl7v2/blob/main/docs/batches.md)
+- [API reference](https://github.com/panates/node-hl7v2/blob/main/docs/api/hl7v2.md)
+- [Migrating from v1 to v2](https://github.com/panates/node-hl7v2/blob/main/docs/MIGRATION-v1-to-v2.md)
+- [Examples](https://github.com/panates/node-hl7v2/tree/main/examples)
 
 ## Node Compatibility
 
@@ -108,9 +108,9 @@ Available under the [BSD 3-Clause](LICENSE) license.
 
 [npm-image]: https://img.shields.io/npm/v/hl7v2.svg
 [npm-url]: https://npmjs.org/package/hl7v2
-[ci-test-image]: https://github.com/panates/hl7v2/actions/workflows/test.yml/badge.svg
-[ci-test-url]: https://github.com/panates/hl7v2/actions/workflows/test.yml
-[coveralls-image]: https://img.shields.io/coveralls/panates/hl7v2/dev.svg
-[coveralls-url]: https://coveralls.io/r/panates/hl7v2
+[ci-test-image]: https://github.com/panates/node-hl7v2/actions/workflows/test.yml/badge.svg
+[ci-test-url]: https://github.com/panates/node-hl7v2/actions/workflows/test.yml
+[coveralls-image]: https://img.shields.io/coveralls/panates/node-hl7v2/dev.svg
+[coveralls-url]: https://coveralls.io/r/panates/node-hl7v2
 [downloads-image]: https://img.shields.io/npm/dm/hl7v2.svg
 [downloads-url]: https://npmjs.org/package/hl7v2

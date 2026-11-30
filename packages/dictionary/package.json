@@ -7,7 +7,7 @@
   "private": true,
   "dependencies": {
     "@jsopen/objects": "^2.3.4",
-    "ts-gems": "^4.0.4",
+    "ts-gems": "^4.0.6",
     "tslib": "^2.9.1"
   },
   "devDependencies": {
@@ -37,7 +37,7 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/panates/hl7v2.git",
+    "url": "git+https://github.com/panates/node-hl7v2.git",
     "directory": "packages/dictionary"
   },
   "keywords": [

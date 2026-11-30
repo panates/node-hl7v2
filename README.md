@@ -115,7 +115,7 @@ The repository uses [pnpm](https://pnpm.io) (the version in `package.json`'s `pa
 
 ## Support
 
-Report bugs and discuss features on the [GitHub issues](https://github.com/panates/hl7v2/issues) page. Please give the Node.js version and, for a message the library reads or writes wrongly, the message.
+Report bugs and discuss features on the [GitHub issues](https://github.com/panates/node-hl7v2/issues) page. Please give the Node.js version and, for a message the library reads or writes wrongly, the message.
 
 ## License
 
@@ -123,9 +123,9 @@ Available under the [BSD 3-Clause](LICENSE) license.
 
 [npm-image]: https://img.shields.io/npm/v/hl7v2.svg
 [npm-url]: https://npmjs.org/package/hl7v2
-[ci-test-image]: https://github.com/panates/hl7v2/actions/workflows/test.yml/badge.svg
-[ci-test-url]: https://github.com/panates/hl7v2/actions/workflows/test.yml
-[coveralls-image]: https://img.shields.io/coveralls/panates/hl7v2/dev.svg
-[coveralls-url]: https://coveralls.io/r/panates/hl7v2
+[ci-test-image]: https://github.com/panates/node-hl7v2/actions/workflows/test.yml/badge.svg
+[ci-test-url]: https://github.com/panates/node-hl7v2/actions/workflows/test.yml
+[coveralls-image]: https://img.shields.io/coveralls/panates/node-hl7v2/dev.svg
+[coveralls-url]: https://coveralls.io/r/panates/node-hl7v2
 [downloads-image]: https://img.shields.io/npm/dm/hl7v2.svg
 [downloads-url]: https://npmjs.org/package/hl7v2

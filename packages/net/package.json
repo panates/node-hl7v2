@@ -10,7 +10,7 @@
     "node-events-async": "^1.5.2",
     "reconnect-core": "^1.3.0",
     "socks": "^2.8.11",
-    "ts-gems": "^4.0.4",
+    "ts-gems": "^4.0.6",
     "tslib": "^2.9.1",
     "uid": "^2.0.2"
   },
@@ -46,7 +46,7 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/panates/hl7v2.git",
+    "url": "git+https://github.com/panates/node-hl7v2.git",
     "directory": "packages/net"
   },
   "keywords": [
