@@ -280,8 +280,8 @@ importers:
         specifier: ^2.3.6
         version: link:../dictionary
       node-events-async:
-        specifier: ^1.5.2
-        version: 1.5.2
+        specifier: ^2.0.0
+        version: 2.0.0
       reconnect-core:
         specifier: ^1.3.0
         version: 1.3.0
@@ -1818,6 +1818,10 @@ packages:
   node-events-async@1.5.2:
     resolution: {integrity: sha512-z/RTVL3/FIaNqptlkiLx+49vEuoO3lkLeYEWDmWSkDMOo52XVnr7jyd4Zq/bizdkPiqBOOp7/1BrK6MTEYx2nw==}
     engines: {node: '>=20.0'}
+
+  node-events-async@2.0.0:
+    resolution: {integrity: sha512-xg7553WRCZQzZOtUEZ7YUSXX/XNhRzdc0er5MOag9DlpYnw5PQBbuaZGqoNA9povwF6lqM1SB9Fp9CrddLCJwQ==}
+    engines: {node: '>=22'}
 
   npm-install-checks@9.0.0:
     resolution: {integrity: sha512-t05Izcgi7p15cpldqoiXYpjzlkTTvBw33sgjmL/JjcvtV0ydbm2O4iEXO8A6smqComu5FAQhUas86HTMQ6Z1Uw==}
@@ -3546,6 +3550,10 @@ snapshots:
   node-events-async@1.5.2:
     dependencies:
       putil-promisify: 1.10.1
+      tslib: 2.9.1
+
+  node-events-async@2.0.0:
+    dependencies:
       tslib: 2.9.1
 
   npm-install-checks@9.0.0:

@@ -135,7 +135,9 @@ describe('net:proxy', () => {
     });
     client.on('error', () => undefined);
     await client.connect();
-    const reconnected = new Promise(resolve => client!.once('ready', resolve));
+    const reconnected = new Promise<void>(resolve =>
+      client!.once('ready', () => resolve()),
+    );
     /* The server drops the connection */
     for (const s of (server as any)._sockets) s.socket.destroy();
     await reconnected;

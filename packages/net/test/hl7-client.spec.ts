@@ -70,7 +70,9 @@ describe('net:client', () => {
       reconnect: { strategy },
     });
     await client.connect();
-    const reconnected = new Promise(resolve => client.once('connect', resolve));
+    const reconnected = new Promise<void>(resolve =>
+      client.once('connect', () => resolve()),
+    );
     (client as any)._socket.socket.destroy();
     await reconnected;
     expect(client.connected).toBeTruthy();
