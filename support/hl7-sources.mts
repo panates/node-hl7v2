@@ -254,7 +254,7 @@ const triggerEvents: Record<string, Record<string, string>> = JSON.parse(
   fs.readFileSync(path.join(__dirname, 'trigger-events.json'), 'utf8'),
 );
 
-/** Trigger event to message structure (ADT_A04 -> ADT_A01), by version */
+/** Trigger event to message structure (`ADT_A04` to `ADT_A01`), by version */
 export function eventsFor(version: string): Record<string, string> {
   return triggerEvents[version] ?? {};
 }

@@ -122,8 +122,8 @@ export function findHL7Encoding(charset?: string): string | undefined {
 /**
  * Encodes a serialized HL7 string with the given character set.
  * A character the target encoding cannot represent is transliterated to its
- * closest ASCII form (`Ş` -> `S`) instead of becoming `?`. HL7 delimiters a
- * transliteration would produce (`＾` -> `^`) are dropped, so the message
+ * closest ASCII form (`Ş` to `S`) instead of becoming `?`. HL7 delimiters a
+ * transliteration would produce (`＾` to `^`) are dropped, so the message
  * structure cannot change.
  */
 export function encodeHL7String(

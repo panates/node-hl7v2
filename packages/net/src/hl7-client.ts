@@ -51,7 +51,6 @@ export class Hl7Client extends AsyncEventEmitter<Hl7Client.Events> {
 
   /**
    * Creates an HL7 TCP client
-   * @static
    */
   static createClient(options: Hl7Client.NetConnectOptions): Hl7Client {
     const client = new Hl7Client(options);
@@ -61,7 +60,6 @@ export class Hl7Client extends AsyncEventEmitter<Hl7Client.Events> {
 
   /**
    * Creates a secure HL7 TCP client
-   * @static
    */
   static createTlsClient(options: Hl7Client.TlsConnectOptions): Hl7Client {
     const client = new Hl7Client(options);
@@ -69,11 +67,6 @@ export class Hl7Client extends AsyncEventEmitter<Hl7Client.Events> {
     return client;
   }
 
-  /**
-   *
-   * @constructor
-   * @protected
-   */
   protected constructor(
     options: Hl7Client.NetConnectOptions | Hl7Client.TlsConnectOptions,
   ) {

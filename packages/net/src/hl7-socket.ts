@@ -43,7 +43,6 @@ export class HL7Socket extends AsyncEventEmitter<HL7Socket.Events> {
   responseTimeout?: number;
   /**
    * User defined property
-   * @protected
    */
   protected user?: any;
 

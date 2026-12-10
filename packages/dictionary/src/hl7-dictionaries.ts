@@ -188,7 +188,7 @@ for (const version of Object.keys(data.versions) as HL7Version[]) {
   });
 }
 
-/** Compares two version numbers part by part: 2.5 < 2.5.1 < 2.10 */
+/** Compares two version numbers part by part: `2.5 < 2.5.1 < 2.10` */
 function compareVersions(a: string, b: string): number {
   /* Leading digits only: a version read from a message may carry debris */
   const parts = (v: string) =>

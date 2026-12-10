@@ -20,7 +20,7 @@ const { dictionaries } = await import(
   path.join(root, 'packages/dictionary/build/index.js')
 );
 
-/** "Mother's Maiden Name" -> MotherSMaidenName; "Set ID - PID" -> SetID */
+/** "Mother's Maiden Name" to `MotherSMaidenName`; "Set ID - PID" to `SetID` */
 function memberName(desc: string, owner: string): string {
   const text = desc.replace(new RegExp(`\\s+-\\s+${owner}$`), '');
   let name = text

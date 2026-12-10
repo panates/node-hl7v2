@@ -49,7 +49,7 @@ function delimitersOf(message?: HL7Message): Delimiters {
 }
 
 /**
- * The encoding \Xdddd\ bytes are read and written in: the message's own, when
+ * The encoding `\Xdddd\` bytes are read and written in: the message's own, when
  * it is ASCII-compatible. In UTF-16/UTF-32 a byte is not a character, so UTF-8 is used.
  */
 function hexEncodingOf(message?: HL7Message): string {
@@ -86,7 +86,7 @@ export function hl7Escape(value: string | null, message?: HL7Message): string {
     if (preserved) return preserved;
     if (delimiter) return e + codes[delimiter] + e;
     /**
-     * Control characters: a CR as \X000d\ - the form HL7 systems commonly
+     * Control characters: a CR as `\X000d\` - the form HL7 systems commonly
      * read back - a LF or tab as it is. The rest go as
      * hexadecimal data: raw, a VT or FS would end the MLLP frame.
      */
@@ -141,10 +141,10 @@ export function hl7UnEscape(value: string, message?: HL7Message) {
 }
 
 /**
- * Escape sequences kept as they are: \H\, \N\, and \.xx\, \Cxx\, \Mxx\,
- * \Zxx\ up to the next escape character. A sequence never holds one of the
+ * Escape sequences kept as they are: `\H\`, `\N\`, and `\.xx\`, `\Cxx\`, `\Mxx\`,
+ * `\Zxx\` up to the next escape character. A sequence never holds one of the
  * message's delimiters: a backslash before one is text, and is escaped.
- * \Xdddd\ is not among them: it is data, read as its characters, so text that
+ * `\Xdddd\` is not among them: it is data, read as its characters, so text that
  * looks like one is written escaped.
  */
 function preservedSequence(d: Delimiters): string {
