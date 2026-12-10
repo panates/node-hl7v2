@@ -73,6 +73,16 @@ const DIFFERENCES: Record<string, string> = {
   'escape/hex escapes/a\\X000a\\b': 'as above',
   'escape/hex escapes/a\\X0D0A\\b': 'as above',
   'escape/hex escapes/\\X0d\\': 'as above',
+  'escape/delimiters and text/\\X41\\/escaped':
+    'hexadecimal data is read, so text that looks like it is written escaped, and read back as that text; the other passes it through',
+  'escape/hex escapes/a\\X000d\\b/escaped': 'as above',
+  'escape/hex escapes/a\\X0D\\b/escaped': 'as above',
+  'escape/hex escapes/a\\X0A\\b/escaped': 'as above',
+  'escape/hex escapes/a\\X000a\\b/escaped': 'as above',
+  'escape/hex escapes/a\\X0D0A\\b/escaped': 'as above',
+  'escape/hex escapes/\\X0d\\/escaped': 'as above',
+  'read/2.7 truncation character/encoded':
+    'the truncation character in a value is written as \\P\\, as v2.7 has it; the other writes it as it is',
 };
 
 /**
@@ -180,10 +190,7 @@ describe('hl7v2:interop', () => {
         const h = expected.escape[c.name];
         c.values.forEach((value: string, i: number) => {
           const key = `escape/${c.name}/${value}`;
-          expect({ key, escaped: hl7Escape(value, msg) }).toEqual({
-            key,
-            escaped: h.escaped[i],
-          });
+          compare(`${key}/escaped`, hl7Escape(value, msg), h.escaped[i]);
           compare(key, hl7UnEscape(value, msg), h.unescaped[i]);
         });
       });

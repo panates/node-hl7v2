@@ -134,8 +134,10 @@ describe('hl7v2:conformance', () => {
       expect(hl7UnEscape(hl7Escape('a\r\nb'))).toEqual('a\r\nb');
     });
 
-    it('Should pass hexadecimal data in a value through when writing', () => {
-      expect(hl7Escape('a\\X0D\\b')).toEqual('a\\X0D\\b');
+    it('Should write text that looks like hexadecimal data escaped (#104)', () => {
+      /* \X..\ is always read as data: as text it is written escaped */
+      expect(hl7Escape('a\\X0D\\b')).toEqual('a\\E\\X0D\\E\\b');
+      expect(hl7UnEscape(hl7Escape('a\\X0D\\b'))).toEqual('a\\X0D\\b');
     });
   });
 
@@ -144,7 +146,11 @@ describe('hl7v2:conformance', () => {
       const input = 'MSH|^~\\&#|APP|||||ADT^A01|1|P|2.7\rPID|1||12#3';
       const msg = HL7Message.parse(input);
       expect(msg.truncationCharacter).toEqual('#');
-      expect(msg.toHL7String()).toEqual(input + '\r');
+      expect(msg.get('PID-3')).toEqual('12#3');
+      /* the truncation character in a value is written as \P\ */
+      expect(msg.toHL7String()).toEqual(
+        input.replace('12#3', '12\\P\\3') + '\r',
+      );
       expect(msg.createAck().header.toHL7String()).toMatch(/^MSH\|\^~\\&#\|/);
     });
   });
@@ -172,8 +178,8 @@ describe('hl7v2:conformance', () => {
       );
     });
 
-    it('Should keep hex data and character set switches already in a value', () => {
-      for (const text of ['a\\X0D0A\\b', 'x\\C2842\\y', 'x\\M2442\\y']) {
+    it('Should keep character set switches already in a value', () => {
+      for (const text of ['x\\C2842\\y', 'x\\M2442\\y']) {
         expect(hl7Escape(text)).toEqual(text);
       }
     });
@@ -524,5 +530,53 @@ describe('hl7v2:conformance - fixes from the API review', () => {
     expect(msg.validate().map(e => e.message)).toContain(
       'EVN-2 is not a valid TS: Value "1988-08-18" is not a valid HL7 date/time',
     );
+  });
+  describe('escape handling of #104', () => {
+    const message = (encoding: string, version: string, obx5: string) =>
+      [
+        `MSH|${encoding}|LAB|ACME|EHR|HOSP|20261201083000||ORU^R01^ORU_R01|C1|P|${version}`,
+        'PID|1||12345^^^HOSP^MR||Doe^John',
+        `OBX|1|ST|2571-8^Triglyceride^LN||${obx5}|mg/dL|<150|N|||F`,
+      ].join('\r') + '\r';
+    const obx = (msg: HL7Message) => msg.toHL7String().split('\r')[2];
+
+    it('Should read \\P\\ as the truncation character, and write it so', () => {
+      const msg = HL7Message.parse(message('^~\\&#', '2.8', 'Lot 123\\P\\'));
+      expect(msg.get('OBX-5')).toEqual('Lot 123#');
+      expect(obx(msg)).toContain('||Lot 123\\P\\|');
+      expect(HL7Message.parse(msg.toHL7String()).get('OBX-5')).toEqual(
+        'Lot 123#',
+      );
+      /* any five encoding characters: here $ escapes and ^ truncates */
+      const other = HL7Message.parse(message('!@$%^', '2.8', '5$P$2'));
+      expect(other.get('OBX-5')).toEqual('5^2');
+      expect(obx(other)).toContain('||5$P$2|');
+    });
+
+    it('Should keep \\P\\ as it reads without a truncation character', () => {
+      const msg = HL7Message.parse(message('^~\\&', '2.5.1', 'Lot 123\\P\\'));
+      expect(msg.get('OBX-5')).toEqual('Lot 123P');
+    });
+
+    it('Should write back text that looks like hexadecimal data as read', () => {
+      for (const obx5 of ['see note \\E\\X41\\E\\', '\\E\\X41\\E\\']) {
+        const msg = HL7Message.parse(message('^~\\&', '2.5.1', obx5));
+        const text = obx5.replaceAll('\\E\\', '\\');
+        expect(msg.get('OBX-5')).toEqual(text);
+        expect(obx(msg)).toContain(`||${obx5}|`);
+        expect(HL7Message.parse(msg.toHL7String()).get('OBX-5')).toEqual(text);
+      }
+    });
+
+    it("Should write binary data in the message's escape character", () => {
+      const msg = HL7Message.parse(message('^~$&', '2.5.1', '$X414243$'));
+      expect(msg.get('OBX-5')).toEqual(Buffer.from('ABC'));
+      expect(obx(msg)).toContain('||$X414243$|');
+      msg.set('OBX-5', Buffer.from('DEF'));
+      expect(obx(msg)).toContain('||$X444546$|');
+      expect(HL7Message.parse(msg.toHL7String()).get('OBX-5')).toEqual(
+        Buffer.from('DEF'),
+      );
+    });
   });
 });

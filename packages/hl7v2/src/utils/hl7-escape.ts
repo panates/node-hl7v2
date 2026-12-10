@@ -14,8 +14,11 @@ import { resolveHL7Encoding } from './hl7-charset.js';
  * Escape sequences (HL7 v2 chapter 2, "Use of escape sequences in text
  * fields"):
  *
- * - \F\ \S\ \T\ \R\ \E\ stand for the message's own delimiters.
+ * - \F\ \S\ \T\ \R\ \E\ stand for the message's own delimiters, and from
+ *   v2.7 \P\ for its truncation character, the fifth character of MSH-2.
  * - \Xdddd\ is hexadecimal data: the bytes, in the message's character set.
+ *   It is always read as data, so a value holding the text \X41\ is written
+ *   with its escape characters escaped, and read back as that text.
  *   A carriage return is written as \X000d\, the form HL7 systems commonly
  *   read as one; some read no other hexadecimal data, and would take \X0D\
  *   as those five characters. A LF or tab is written as it is.
@@ -31,6 +34,7 @@ interface Delimiters {
   subComponent: string;
   repetition: string;
   escape: string;
+  truncation?: string;
 }
 
 function delimitersOf(message?: HL7Message): Delimiters {
@@ -40,6 +44,7 @@ function delimitersOf(message?: HL7Message): Delimiters {
     subComponent: message?.subComponentSeparator || SUBCOMPONENT_SEPARATOR,
     repetition: message?.repetitionSeparator || REPETITION_SEPARATOR,
     escape: message?.escapeCharacter || ESCAPE_CHARACTER,
+    truncation: message?.truncationCharacter || undefined,
   };
 }
 
@@ -56,11 +61,14 @@ export function hl7Escape(value: string | null, message?: HL7Message): string {
   if (value === null) return '""';
   if (value == null) return '';
 
-  if (Buffer.isBuffer(value)) return '\\X' + value.toString('hex') + '\\';
-  if (isTypedArray(value) || Array.isArray(value))
-    return '\\X' + Buffer.from(value).toString('hex') + '\\';
-
   const d = delimitersOf(message);
+  const e = d.escape;
+  /** Binary data, in the message's own escape character */
+  if (Buffer.isBuffer(value) || isTypedArray(value) || Array.isArray(value)) {
+    const bytes = Buffer.isBuffer(value) ? value : Buffer.from(value as any);
+    return e + 'X' + bytes.toString('hex') + e;
+  }
+
   const codes: Record<string, string> = {
     [d.field]: 'F',
     [d.component]: 'S',
@@ -68,9 +76,9 @@ export function hl7Escape(value: string | null, message?: HL7Message): string {
     [d.repetition]: 'R',
     [d.escape]: 'E',
   };
-  const e = d.escape;
+  if (d.truncation) codes[d.truncation] = 'P';
   const pattern = new RegExp(
-    `(${preservedSequence(d, true)})|([${Object.keys(codes).map(escapeRegExp).join('')}])|([\\x00-\\x1F\\x7F-\\x9F]+)`,
+    `(${preservedSequence(d)})|([${Object.keys(codes).map(escapeRegExp).join('')}])|([\\x00-\\x1F\\x7F-\\x9F]+)`,
     'g',
   );
   return String(value).replace(pattern, (x, preserved, delimiter) => {
@@ -118,6 +126,7 @@ export function hl7UnEscape(value: string, message?: HL7Message) {
       if (s === 'T') return d.subComponent;
       if (s === 'R') return d.repetition;
       if (s === 'E') return d.escape;
+      if (s === 'P' && d.truncation) return d.truncation;
       if (/^X000d$/i.test(s)) return '\r';
       if (/^X([0-9a-f]{2})+$/i.test(s)) {
         return iconv.decode(
@@ -135,17 +144,15 @@ export function hl7UnEscape(value: string, message?: HL7Message) {
  * Escape sequences kept as they are: \H\, \N\, and \.xx\, \Cxx\, \Mxx\,
  * \Zxx\ up to the next escape character. A sequence never holds one of the
  * message's delimiters: a backslash before one is text, and is escaped.
- * \Xdddd\ is not among them on reading, since it is data; written, a value
- * that already holds one - an even number of hex digits - passes through like
- * the others.
+ * \Xdddd\ is not among them: it is data, read as its characters, so text that
+ * looks like one is written escaped.
  */
-function preservedSequence(d: Delimiters, withHex = false): string {
+function preservedSequence(d: Delimiters): string {
   const e = escapeRegExp(d.escape);
   const stops = escapeRegExp(
     d.escape + d.field + d.component + d.subComponent + d.repetition,
   );
-  const hex = withHex ? '|X(?:[0-9A-Fa-f]{2})+' : '';
-  return `${e}(?:H|N|[.CMZ][^${stops}\\r\\n]*${hex})${e}`;
+  return `${e}(?:H|N|[.CMZ][^${stops}\\r\\n]*)${e}`;
 }
 
 function escapeRegExp(s: string): string {
