@@ -1,3 +1,6 @@
+/**
+ * Component positions of the CM_CSU data type, every version together.
+ */
 export enum CM_CSUType {
   Sensitivity = 1,
   UnitsIdentifier = 2,

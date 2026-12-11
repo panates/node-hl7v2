@@ -5,6 +5,13 @@
  *
  *   pnpm build                         # the dictionaries are read from the build
  *   node support/build-field-enums.mts
+ *   npx eslint --fix packages/dictionary/src/*-fields/index.ts
+ *   npx prettier --write packages/dictionary/src
+ *   pnpm run docs                      # the enums are in the API reference
+ *
+ * Each enum and member gets a TSDoc block: the position, its description and
+ * data type from the newest version that has it, and the versions that have
+ * it when that is not every version of the segment or data type.
  *
  * HL7 never reuses a field number, so one enum serves every version. A member
  * that exists keeps its name - code refers to it - and only what is missing
@@ -43,21 +50,79 @@ function readEnum(file: string): Map<number, string> {
   return members;
 }
 
-/** Each position's description, from the newest version that has it */
+interface PositionInfo {
+  /** The description, from the newest version that has the position */
+  desc: string;
+  /** The data type, from the newest version that has the position */
+  type?: string;
+  /** The versions that have the position */
+  versions: string[];
+}
+
+interface OwnerInfo {
+  /** The segment's or data type's description, from the newest version */
+  desc?: string;
+  /** The versions that define the segment or data type */
+  versions: string[];
+  positions: Map<number, PositionInfo>;
+}
+
+/** Each segment's or data type's positions, every version together */
 function positions(kind: 'segments' | 'types') {
-  const out: Record<string, Map<number, string>> = {};
+  const out: Record<string, OwnerInfo> = {};
+  /* Object.keys(dictionaries) is in version order, so the newest wins */
   for (const version of Object.keys(dictionaries)) {
     for (const [name, def] of Object.entries<any>(
       dictionaries[version][kind],
     )) {
       if (!def.fields) continue;
-      const map = (out[name] ||= new Map());
+      const owner = (out[name] ||= { versions: [], positions: new Map() });
+      owner.versions.push(version);
+      if (def.desc) owner.desc = def.desc;
       for (const [pos, f] of Object.entries<any>(def.fields)) {
-        if (f.desc) map.set(Number(pos), f.desc);
+        if (!f.desc) continue;
+        const info = owner.positions.get(Number(pos));
+        if (info) {
+          info.desc = f.desc;
+          info.type = f.type || info.type;
+          info.versions.push(version);
+        } else {
+          owner.positions.set(Number(pos), {
+            desc: f.desc,
+            type: f.type,
+            versions: [version],
+          });
+        }
       }
     }
   }
   return out;
+}
+
+/** Text safe in a TSDoc comment: no comment end, no TSDoc markup characters */
+function docText(text: string): string {
+  return text
+    .replace(/\*\//g, '* /')
+    .replace(/[\\@{}<>`]/g, c => '\\' + c)
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** The versions as runs of the owner's versions: "2.1 to 2.5.1, 2.7" */
+function versionRuns(has: string[], all: string[]): string {
+  const runs: string[] = [];
+  let start = -1;
+  for (let i = 0; i <= all.length; i++) {
+    const inside = i < all.length && has.includes(all[i]);
+    if (inside && start < 0) start = i;
+    if (!inside && start >= 0) {
+      runs.push(
+        start === i - 1 ? all[start] : `${all[start]} to ${all[i - 1]}`,
+      );
+      start = -1;
+    }
+  }
+  return runs.join(', ');
 }
 
 function generate(
@@ -83,7 +148,10 @@ function generate(
   for (const name of [...names].sort()) {
     const file = path.join(srcDir, dir, fileOf(name) + '.ts');
     const members = readEnum(file);
-    const descs = all[name] || new Map();
+    const owner = all[name];
+    const descs = new Map(
+      [...(owner?.positions || [])].map(([pos, info]) => [pos, info.desc]),
+    );
     if (!members.size && !descs.size) continue;
     if (!members.size) created++;
     const used = new Set(members.values());
@@ -97,11 +165,36 @@ function generate(
     }
     const body = [...members]
       .sort((a, b) => a[0] - b[0])
-      .map(([pos, member]) => `  ${member} = ${pos},\n`)
+      .map(([pos, member]) => {
+        const info = owner?.positions.get(pos);
+        if (!info) return `  ${member} = ${pos},\n`;
+        let doc = `${name}-${pos} ${docText(info.desc)}`;
+        if (info.type) doc += ` (${docText(info.type)})`;
+        doc += '.';
+        if (info.versions.length < owner!.versions.length) {
+          doc += ` In ${versionRuns(info.versions, owner!.versions)} only.`;
+        }
+        return `  /** ${doc} */\n  ${member} = ${pos},\n`;
+      })
       .join('');
     /* The type name as written: CM_MSG keeps its case */
     const enumName = `${name}${suffix}`;
-    fs.writeFileSync(file, `export enum ${enumName} {\n${body}}\n`, 'utf-8');
+    const what =
+      kind === 'segments'
+        ? `Field positions of the ${name} segment`
+        : `Component positions of the ${name} data type`;
+    const title = owner?.desc ? ` (${docText(owner.desc)})` : '';
+    const header =
+      `/**\n * ${what}${title}, every version together.\n` +
+      (owner
+        ? ` * Defined in ${versionRuns(owner.versions, Object.keys(dictionaries))}.\n`
+        : '') +
+      ' */\n';
+    fs.writeFileSync(
+      file,
+      `${header}export enum ${enumName} {\n${body}}\n`,
+      'utf-8',
+    );
     index.push(`export * from './${fileOf(name)}.js';\n`);
   }
   fs.writeFileSync(path.join(srcDir, dir, 'index.ts'), index.join(''), 'utf-8');

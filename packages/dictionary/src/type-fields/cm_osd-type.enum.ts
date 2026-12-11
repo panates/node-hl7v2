@@ -1,3 +1,6 @@
+/**
+ * Component positions of the CM_OSD data type, every version together.
+ */
 export enum CM_OSDType {
   SequenceResultsFlag = 1,
   PlacerOrderNumberEntityIdentifier = 2,
