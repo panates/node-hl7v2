@@ -48,3 +48,7 @@ The date to format
 `string`
 
 The DT text
+
+## Throws
+
+TypeError `Invalid Date` for an invalid `Date`

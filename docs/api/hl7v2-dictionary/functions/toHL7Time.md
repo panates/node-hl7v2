@@ -73,7 +73,8 @@ The TM text
 ## Throws
 
 TypeError `Value "<value>" is not a valid HL7 time` for text not in
-  TM form or with a part out of range (hour 24)
+  TM form or with a part out of range (hour 24); `Invalid Date` for an
+  invalid `Date`
 
 ## Example
 

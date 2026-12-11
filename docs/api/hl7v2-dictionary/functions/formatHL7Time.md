@@ -83,3 +83,7 @@ The date whose time to format
 `string`
 
 The TM text
+
+## Throws
+
+TypeError `Invalid Date` for an invalid `Date`

@@ -129,5 +129,19 @@ describe('hl7v2:dates', () => {
       );
       expect(toHL7Date('2025-01-02')).toMatch(/^2025010[12]$/);
     });
+
+    it('should refuse an invalid Date', () => {
+      const invalid = new Date(NaN);
+      for (const write of [
+        toHL7Time,
+        toHL7Date,
+        toHL7DateTime,
+        formatHL7Time,
+        formatHL7Date,
+        formatHL7DateTime,
+      ]) {
+        expect(() => write(invalid)).toThrow(new TypeError('Invalid Date'));
+      }
+    });
   });
 });

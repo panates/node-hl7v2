@@ -84,6 +84,10 @@ The date to format
 
 The DTM text
 
+## Throws
+
+TypeError `Invalid Date` for an invalid `Date`
+
 ## Example
 
 ```ts

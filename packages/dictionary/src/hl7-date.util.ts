@@ -17,6 +17,12 @@ const TM = /^(\d{2})(?:(\d{2})(?:(\d{2})(?:\.(\d{1,4}))?)?)?([+-]\d{4})?$/;
 
 const pad = (n: number, width = 2) => String(n).padStart(width, '0');
 
+/* An invalid Date would be written as NaN parts */
+function checkDate(date: Date): Date {
+  if (isNaN(date.getTime())) throw new TypeError('Invalid Date');
+  return date;
+}
+
 function offsetOf(date: Date): string {
   const minutes = -date.getTimezoneOffset();
   const sign = minutes < 0 ? '-' : '+';
@@ -49,10 +55,7 @@ function checkParts(
  * Date; undefined for an HL7 value - and HL7 text read is never taken as ISO
  */
 function asDate(value: Date | string, read?: boolean): Date | undefined {
-  if (value instanceof Date) {
-    if (isNaN(value.getTime())) throw new TypeError('Invalid Date');
-    return value;
-  }
+  if (value instanceof Date) return checkDate(value);
   if (!read && /^\d{4}-\d{2}/.test(String(value).trim())) {
     const d = new Date(String(value).trim());
     if (isNaN(d.getTime())) {
@@ -71,6 +74,7 @@ function asDate(value: Date | string, read?: boolean): Date | undefined {
  * @param date - The date to format
  * @param options - `offset: false` leaves the offset out
  * @returns The DTM text
+ * @throws TypeError `Invalid Date` for an invalid `Date`
  *
  * @example
  * ```ts
@@ -84,6 +88,7 @@ export function formatHL7DateTime(
   date: Date,
   options?: { offset?: boolean },
 ): string {
+  checkDate(date);
   const ms = date.getMilliseconds();
   return (
     pad(date.getFullYear(), 4) +
@@ -102,8 +107,10 @@ export function formatHL7DateTime(
  *
  * @param date - The date to format
  * @returns The DT text
+ * @throws TypeError `Invalid Date` for an invalid `Date`
  */
 export function formatHL7Date(date: Date): string {
+  checkDate(date);
   return (
     pad(date.getFullYear(), 4) + pad(date.getMonth() + 1) + pad(date.getDate())
   );
@@ -116,11 +123,13 @@ export function formatHL7Date(date: Date): string {
  * @param date - The date whose time to format
  * @param options - `offset: false` leaves the offset out
  * @returns The TM text
+ * @throws TypeError `Invalid Date` for an invalid `Date`
  */
 export function formatHL7Time(
   date: Date,
   options?: { offset?: boolean },
 ): string {
+  checkDate(date);
   const ms = date.getMilliseconds();
   return (
     pad(date.getHours()) +
@@ -234,7 +243,8 @@ export function toHL7Date(value: Date | string, read?: boolean): string {
  *   form; `false` or absent for a value given in code
  * @returns The TM text
  * @throws TypeError `Value "<value>" is not a valid HL7 time` for text not in
- *   TM form or with a part out of range (hour 24)
+ *   TM form or with a part out of range (hour 24); `Invalid Date` for an
+ *   invalid `Date`
  *
  * @example
  * ```ts
