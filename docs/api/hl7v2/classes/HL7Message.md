@@ -405,8 +405,9 @@ The MSH segment.
 get messageType(): string;
 ```
 
-MSH-9.1 and MSH-9.2 joined with `^`, such as `'ORU^R01'`. MSH-9.3 is not
-included.
+MSH-9.1 and MSH-9.2 joined with `^`, such as `'ORU^R01'`, or `'ACK^'`
+when MSH-9.2 is empty. MSH-9.3 is not included. An empty string when
+MSH-9 is empty, as in a new message.
 
 ##### Returns
 

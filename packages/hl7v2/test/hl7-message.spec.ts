@@ -65,6 +65,18 @@ NTE|1|L|ROUTINE RESPIRATORY FLORA
     expect(msg.segments[1].segmentType).toEqual('PID');
   });
 
+  it('should give the message type, or an empty string when MSH-9 is empty', () => {
+    const parse = (msh9: string) =>
+      HL7Message.parse(`MSH|^~\\&|A|B|C|D|20250101||${msh9}|1|P|2.5\r`)
+        .messageType;
+    expect(new HL7Message('2.5').messageType).toEqual('');
+    expect(parse('')).toEqual('');
+    expect(parse('""')).toEqual('');
+    expect(parse('ORU^R01')).toEqual('ORU^R01');
+    expect(parse('ORU^R01^ORU_R01')).toEqual('ORU^R01');
+    expect(parse('ACK')).toEqual('ACK^');
+  });
+
   it('should get segment by segment type and index', () => {
     const msg = new HL7Message(HL7Version.v2_8);
     msg.addSegment('PID');

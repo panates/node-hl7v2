@@ -201,13 +201,16 @@ export class HL7Message<V extends HL7Version = HL7Version> {
   }
 
   /**
-   * MSH-9.1 and MSH-9.2 joined with `^`, such as `'ORU^R01'`. MSH-9.3 is not
-   * included.
+   * MSH-9.1 and MSH-9.2 joined with `^`, such as `'ORU^R01'`, or `'ACK^'`
+   * when MSH-9.2 is empty. MSH-9.3 is not included. An empty string when
+   * MSH-9 is empty, as in a new message.
    */
   get messageType(): string {
     const f = this._header.field(MSHSegment.MessageType);
-    if (!f) return '';
-    return f.getValue(1) + '^' + (f.getValue(2) || '');
+    /* An empty component reads as undefined, an HL7 null ("") as null */
+    const type = f.getValue(1) ?? '';
+    const event = f.getValue(2) ?? '';
+    return type || event ? type + '^' + event : '';
   }
 
   /**
