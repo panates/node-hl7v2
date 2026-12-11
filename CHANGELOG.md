@@ -1,6 +1,28 @@
 # Changelog
 
-<!-- rman:documented-up-to df22a53344fbc703c99caf5fe2355e6cb8530467 -->
+<!-- rman:documented-up-to 3fd92a224fc3ccd872aa930463cd4c472c7774d4 -->
+
+## v2.4.0 (2026-12-11)
+
+### ✨ Features
+
+- **net:** node-events-async 2 - listeners typed by the event maps (d5d3142)
+
+### 🐛 Bug Fixes
+
+- **hl7v2:** escape handling of the truncation character, hex text and binary data (#104) (1decd27)
+
+### 🧹 Chores
+
+- sync lockfile [skip ci] (59e3e1e)
+- use the shared @panates/prettier-config (f522320)
+- **deps:** upgrade dependencies (dc1d7bd)
+
+### 🎨 Code Style
+
+- TSDoc syntax in doc comments (d0776dd)
+
+---
 
 ## v2.3.6 (2026-11-30)
 
