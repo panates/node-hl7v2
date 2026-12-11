@@ -1,6 +1,26 @@
 # Changelog
 
-<!-- rman:documented-up-to 3fd92a224fc3ccd872aa930463cd4c472c7774d4 -->
+<!-- rman:documented-up-to 527b02d5b02385f1f382ba16d7f60fbede45bb0e -->
+
+## v2.4.1 (2026-12-11)
+
+### 🐛 Bug Fixes
+
+- **hl7v2:** messageType is an empty string when MSH-9 is empty (b608195)
+- **dictionary:** refuse an invalid Date when writing a time or date (699da32)
+
+### 📚 Documentation
+
+- **dictionary:** TSDoc on the generated field enums (ed76cb3)
+- TSDoc for the whole public API (3c272e4)
+- generate the API reference with TypeDoc (aa50b1d)
+
+### 🧹 Chores
+
+- sync lockfile [skip ci] (f0396e5)
+- **deps:** upgrade the @panates presets to their Node.js 22 majors (d435470)
+
+---
 
 ## v2.4.0 (2026-12-11)
 
