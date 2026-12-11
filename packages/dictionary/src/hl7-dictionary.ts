@@ -37,7 +37,7 @@ export class HL7Dictionary {
 
   /**
    * Merges table values over this dictionary's - a user-defined table's local
-   * codes, or codes a site adds: overwriteTables({ 1: { values: { X: 'Non-binary' } } })
+   * codes, or codes a site adds: `overwriteTables({ 1: { values: { X: 'Non-binary' } } })`
    */
   overwriteTables(
     tableDefs: Record<number, DeeperPartial<HL7TableDefinition>>,

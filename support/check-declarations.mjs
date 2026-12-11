@@ -63,6 +63,14 @@ server.use(async (req, res) => void [req.message, res]);
 server.use((req, res, next) => void next());
 server.onError((error, req) => void [error.message, req.message]);
 const client = Hl7Client.createClient({ host: 'localhost', port: 2575 });
+
+/* Event listeners are typed by the event maps */
+server.on('error', (error, socket) => void [error.message, socket?.remoteAddress]);
+server.on('message', (message, socket) => void [message.messageType, socket]);
+client.on('reconnecting', (attempt, delay) => void [attempt + delay]);
+client.once('connect', () => undefined);
+// @ts-expect-error 'connect' gives a listener no arguments
+client.once('connect', (value: string) => void value);
 export const used = [family, birth, issues, server, client];
 `,
   );

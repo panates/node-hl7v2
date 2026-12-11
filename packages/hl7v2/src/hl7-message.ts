@@ -94,7 +94,7 @@ export type HL7MessageSegment<
 
 /**
  * An HL7 v2 message. V is its version when known to the compiler -
- * new HL7Message('2.5'), HL7Message.parse(text, { version: '2.5' }) - which
+ * `new HL7Message('2.5')`, `HL7Message.parse(text, { version: '2.5' })` - which
  * types getSegmentObject() by that version's definitions.
  */
 export class HL7Message<V extends HL7Version = HL7Version> {
@@ -375,7 +375,7 @@ export class HL7Message<V extends HL7Version = HL7Version> {
    * The message as a plain object, shaped as its structure is - segments by
    * their IDs, groups by their names, arrays where they repeat (see
    * hl7-message-object.ts). Typed by the structure given, for a message
-   * whose version the compiler knows: toObject<'ORU_R01'>().
+   * whose version the compiler knows: `toObject<'ORU_R01'>()`.
    */
   toObject<K extends string = string>(): HL7MessageObject<V, K> {
     return messageToObject(this) as HL7MessageObject<V, K>;
@@ -741,7 +741,6 @@ export class HL7Message<V extends HL7Version = HL7Version> {
 
   /**
    *
-   * @static
    */
   /**
    * Parses a message. Given `version`, the message must be of it (see
@@ -759,7 +758,6 @@ export class HL7Message<V extends HL7Version = HL7Version> {
 
   /**
    *
-   * @static
    */
   /**
    * Reads a message's header and decodes it with the character set MSH-18

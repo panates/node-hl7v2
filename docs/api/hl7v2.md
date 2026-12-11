@@ -987,7 +987,7 @@ See [Character sets and escaping](../encoding.md).
 
 `hl7Escape(value: string | null, message?: HL7Message): string`
 
-Escapes a value for HL7 text with the message's delimiters (the defaults without a message): the field, component, sub-component and repetition separators and the escape character become `\F\`, `\S\`, `\T\`, `\R\` and `\E\`. `null` gives `""` (HL7's null) and `undefined` an empty string. A `Buffer`, typed array or array of bytes gives hexadecimal data (`\X...\`). Control characters are written so: a CR as `\X000d\`, a LF or tab as it is, any other as hexadecimal data of its bytes in the message's character set (`\X0B\`), so a VT or FS cannot end an MLLP frame. Highlighting (`\H\`, `\N\`), formatting (`\.br\`), character set switches (`\Cxxyy\`, `\Mxxyyzz\`), locally defined (`\Zxx\`) and hexadecimal (`\Xdd\`) sequences already in the value pass through unchanged.
+Escapes a value for HL7 text with the message's delimiters (the defaults without a message): the field, component, sub-component and repetition separators and the escape character become `\F\`, `\S\`, `\T\`, `\R\` and `\E\`, and the truncation character, when the message declares one, `\P\`. `null` gives `""` (HL7's null) and `undefined` an empty string. A `Buffer`, typed array or array of bytes gives hexadecimal data (`\X...\`) in the message's escape character. Control characters are written so: a CR as `\X000d\`, a LF or tab as it is, any other as hexadecimal data of its bytes in the message's character set (`\X0B\`), so a VT or FS cannot end an MLLP frame. Highlighting (`\H\`, `\N\`), formatting (`\.br\`), character set switches (`\Cxxyy\`, `\Mxxyyzz\`), and locally defined (`\Zxx\`) sequences already in the value pass through unchanged. Text that looks like hexadecimal data (`\X41\`) is escaped (`\E\X41\E\`), since hexadecimal data is always read as the characters it encodes: give those characters, or a `Buffer`, instead.
 
 ```typescript
 hl7Escape('DOE^JOHN'); // 'DOE\S\JOHN'
@@ -997,7 +997,7 @@ hl7Escape('DOE^JOHN'); // 'DOE\S\JOHN'
 
 `hl7UnEscape(value: string, message?: HL7Message): string | Buffer | null`
 
-Unescapes HL7 text: `\F\ \S\ \T\ \R\ \E\` become the message's delimiters, `\X000d\` a CR, and other hexadecimal data the characters its bytes encode in the message's character set (UTF-8 for a UTF-16 or UTF-32 message). A value that is hexadecimal data as a whole is returned as a `Buffer`; `""` gives `null`. Highlighting, formatting, character set switch and locally defined sequences are kept as written; any other sequence gives its content.
+Unescapes HL7 text: `\F\ \S\ \T\ \R\ \E\` become the message's delimiters, `\P\` its truncation character when it declares one, `\X000d\` a CR, and other hexadecimal data the characters its bytes encode in the message's character set (UTF-8 for a UTF-16 or UTF-32 message). A value that is hexadecimal data as a whole is returned as a `Buffer`; `""` gives `null`. Highlighting, formatting, character set switch and locally defined sequences are kept as written; any other sequence gives its content.
 
 ```typescript
 hl7UnEscape('DOE\\S\\JOHN'); // 'DOE^JOHN'

@@ -47,7 +47,6 @@ export class HL7Server extends AsyncEventEmitter<HL7Server.Events> {
 
   /**
    * Creates a HL7 TCP server
-   * @static
    */
   static createServer(
     listenerOptions?: net.ServerOpts,
@@ -58,7 +57,6 @@ export class HL7Server extends AsyncEventEmitter<HL7Server.Events> {
 
   /**
    * Creates a secure HL7 TCP server
-   * @static
    */
   static createTlsServer(
     listenerOptions: tls.TlsOptions,
@@ -67,11 +65,6 @@ export class HL7Server extends AsyncEventEmitter<HL7Server.Events> {
     return new HL7Server(tls.createServer(listenerOptions), options);
   }
 
-  /**
-   *
-   * @constructor
-   * @protected
-   */
   protected constructor(
     server: net.Server | tls.Server,
     options?: HL7Server.Options,

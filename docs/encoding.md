@@ -62,6 +62,7 @@ A value holding one of the message's delimiters is written with an escape sequen
 | `\T\`       | the sub-component separator, `&`            |
 | `\R\`       | the repetition separator, `~`               |
 | `\E\`       | the escape character, `\`                   |
+| `\P\`       | the truncation character (v2.7 and later), when MSH-2 declares one, e.g. `#` |
 | `\Xdddd\`   | hexadecimal data: bytes, in the message's character set |
 
 ```typescript
@@ -83,7 +84,9 @@ Sequences that are instructions to the receiver, not data, are **kept as written
 
 A sequence never holds one of the message's delimiters, and `\X...\` is hexadecimal data only with an even number of hex digits. A backslash that starts no such sequence is text, written as `\E\`: `C:\Xray\film` and `C:\Med | D:\Lab` are read back as set.
 
-A value that is hexadecimal data as a whole (`\X0A0B\`) is binary data: `getValue()` gives a `Buffer`, and a `Buffer` set is written so.
+Hexadecimal data is always read as the characters it encodes, so text that looks like it is written escaped: a value `see \X41\` set, or read from `see \E\X41\E\`, is written `see \E\X41\E\` and read back as `see \X41\`. To send characters as hexadecimal data, set the characters themselves (control characters are written as hexadecimal data) or a `Buffer`.
+
+A value that is hexadecimal data as a whole (`\X0A0B\`) is binary data: `getValue()` gives a `Buffer`, and a `Buffer` set is written so, in the message's escape character (`$X414243$` in a message declaring `^~$&`).
 
 ## Line breaks in values
 
