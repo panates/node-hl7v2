@@ -62,7 +62,7 @@ Built the first time a version is used; definitions shared between versions and 
 - [Dates and numbers](https://github.com/panates/node-hl7v2/blob/main/docs/dates-and-numbers.md)
 - [Message structures](https://github.com/panates/node-hl7v2/blob/main/docs/structure.md)
 - [TypeScript](https://github.com/panates/node-hl7v2/blob/main/docs/typescript.md)
-- [API reference](https://github.com/panates/node-hl7v2/blob/main/docs/api/dictionary.md)
+- [API reference](https://github.com/panates/node-hl7v2/blob/main/docs/api/hl7v2-dictionary/README.md)
 
 ## Node Compatibility
 

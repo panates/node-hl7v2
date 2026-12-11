@@ -84,7 +84,7 @@ const client = Hl7Client.createTlsClient({ host: 'localhost', port: 2575, ca: ce
 - [Network](https://github.com/panates/node-hl7v2/blob/main/docs/network.md) - servers, clients, routing, acknowledgment modes, TLS, events
 - [Acknowledgments](https://github.com/panates/node-hl7v2/blob/main/docs/acknowledgments.md)
 - [Batches](https://github.com/panates/node-hl7v2/blob/main/docs/batches.md)
-- [API reference](https://github.com/panates/node-hl7v2/blob/main/docs/api/net.md)
+- [API reference](https://github.com/panates/node-hl7v2/blob/main/docs/api/hl7v2-net/README.md)
 - [Migrating from v1 to v2](https://github.com/panates/node-hl7v2/blob/main/docs/MIGRATION-v1-to-v2.md)
 - [Examples](https://github.com/panates/node-hl7v2/tree/main/examples) - a server and client, TLS, enhanced acknowledgments, a routing gateway, batches
 

@@ -295,4 +295,4 @@ Server events pass the connection (`HL7Socket`) as their last argument.
 
 ## Reference
 
-[hl7v2-net API](api/net.md) - every class, option and event.
+[hl7v2-net API](api/hl7v2-net/README.md) - every class, option and event.

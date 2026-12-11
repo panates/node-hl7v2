@@ -49,7 +49,7 @@ HL7Message.parse(bytes, { defaultCharset: 'windows-1254' }); // or only for this
 
 UTF-8 is the default because it reads ASCII as well, and does not garble what is not. Any iconv-lite encoding name works as a value too.
 
-Helpers: `charsetFromMSH18()`, `resolveHL7Encoding()`, `findHL7Encoding()`, `encodeHL7String()`, `detectByteOrderMark()` - see the [API reference](api/hl7v2.md).
+Helpers: `charsetFromMSH18()`, `resolveHL7Encoding()`, `findHL7Encoding()`, `encodeHL7String()`, `detectByteOrderMark()` - see the [API reference](api/hl7v2/README.md).
 
 ## Escape sequences
 

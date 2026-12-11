@@ -1,0 +1,78 @@
+[**node-hl7v2**](../../README.md)
+
+***
+
+[node-hl7v2](../../README.md) / [hl7v2-dictionary](../README.md) / toHL7Date
+
+# toHL7Date()
+
+```ts
+function toHL7Date(value, read?): string;
+```
+
+The value conversion of the DT type. An HL7 value is checked and returned as
+written. A `Date`, or (when not `read`) a string starting `YYYY-MM` read as
+ISO 8601, is formatted with `formatHL7Date()` (its local date).
+
+## Parameters
+
+<table>
+<thead>
+<tr>
+<th align="left">Parameter</th>
+<th align="left">Type</th>
+<th align="left">Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+
+`value`
+
+</td>
+<td>
+
+`string` \| `Date`
+
+</td>
+<td>
+
+An HL7 DT value, a `Date` or an ISO 8601 string
+
+</td>
+</tr>
+<tr>
+<td>
+
+`read?`
+
+</td>
+<td>
+
+`boolean`
+
+</td>
+<td>
+
+`true` for a value read from HL7 text, which must be in
+  HL7's form; `false` or absent for a value given in code, which may also
+  be a `Date` or an ISO 8601 string
+
+</td>
+</tr>
+</tbody>
+</table>
+
+## Returns
+
+`string`
+
+The DT text
+
+## Throws
+
+TypeError `Value "<value>" is not a valid HL7 date` for text not in
+  DT form or with a part out of range (month 13); `Invalid Date` for an
+  invalid `Date`; `Value "<value>" is not a valid date` for an ISO 8601
+  string that does not parse
