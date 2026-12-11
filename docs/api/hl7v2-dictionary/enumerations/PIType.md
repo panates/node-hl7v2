@@ -1,0 +1,75 @@
+[**node-hl7v2**](../../README.md)
+
+***
+
+[node-hl7v2](../../README.md) / [hl7v2-dictionary](../README.md) / PIType
+
+# PIType
+
+Component positions of the PI data type (Person Identifier), every version together.
+Defined in 2.3.1 to 2.4.
+
+## Enumeration Members
+
+<table>
+<thead>
+<tr>
+<th align="left">Enumeration Member</th>
+<th align="left">Value</th>
+<th align="left">Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+
+<a id="enumeration-member-idnumber"></a> `IDNumber`
+
+</td>
+<td>
+
+`1`
+
+</td>
+<td>
+
+PI-1 ID number (ST) (ST).
+
+</td>
+</tr>
+<tr>
+<td>
+
+<a id="enumeration-member-otherqualifyinginfo"></a> `OtherQualifyingInfo`
+
+</td>
+<td>
+
+`3`
+
+</td>
+<td>
+
+PI-3 other qualifying info (ST).
+
+</td>
+</tr>
+<tr>
+<td>
+
+<a id="enumeration-member-typeofidnumber"></a> `TypeOfIDNumber`
+
+</td>
+<td>
+
+`2`
+
+</td>
+<td>
+
+PI-2 type of ID number (IS) (IS).
+
+</td>
+</tr>
+</tbody>
+</table>

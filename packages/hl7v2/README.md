@@ -94,7 +94,7 @@ for (const result of oru.PATIENT_RESULT ?? [])
 - [Character sets and escaping](https://github.com/panates/node-hl7v2/blob/main/docs/encoding.md)
 - [Dates and numbers](https://github.com/panates/node-hl7v2/blob/main/docs/dates-and-numbers.md)
 - [Batches](https://github.com/panates/node-hl7v2/blob/main/docs/batches.md)
-- [API reference](https://github.com/panates/node-hl7v2/blob/main/docs/api/hl7v2.md)
+- [API reference](https://github.com/panates/node-hl7v2/blob/main/docs/api/hl7v2/README.md)
 - [Migrating from v1 to v2](https://github.com/panates/node-hl7v2/blob/main/docs/MIGRATION-v1-to-v2.md)
 - [Examples](https://github.com/panates/node-hl7v2/tree/main/examples)
 

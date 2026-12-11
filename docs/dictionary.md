@@ -137,4 +137,4 @@ With the schemas in place, the tests compare every version with them, field by f
 
 ## Reference
 
-[hl7v2-dictionary API](api/dictionary.md).
+[hl7v2-dictionary API](api/hl7v2-dictionary/README.md).

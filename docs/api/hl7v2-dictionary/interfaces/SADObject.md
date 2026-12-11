@@ -1,0 +1,56 @@
+[**node-hl7v2**](../../README.md)
+
+***
+
+[node-hl7v2](../../README.md) / [hl7v2-dictionary](../README.md) / SADObject
+
+# SADObject
+
+## Properties
+
+<table>
+<thead>
+<tr>
+<th align="left">Property</th>
+<th align="left">Type</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+
+<a id="property-dwellingnumber"></a> `DwellingNumber?`
+
+</td>
+<td>
+
+`string` \| `null`
+
+</td>
+</tr>
+<tr>
+<td>
+
+<a id="property-streetname"></a> `StreetName?`
+
+</td>
+<td>
+
+`string` \| `null`
+
+</td>
+</tr>
+<tr>
+<td>
+
+<a id="property-streetormailingaddress"></a> `StreetOrMailingAddress?`
+
+</td>
+<td>
+
+`string` \| `null`
+
+</td>
+</tr>
+</tbody>
+</table>

@@ -1,0 +1,13 @@
+{
+  "$schema": "https://typedoc.org/schema.json",
+  "extends": ["../../typedoc-base.json"],
+  "entryPoints": ["src/index.ts"],
+  "tsconfig": "../../tsconfig-typedoc.json",
+  "excludeExternals": true,
+  "externalPattern": [
+    "**/node_modules/**",
+    "**/packages/dictionary/**",
+    "**/packages/hl7v2/**"
+  ],
+  "intentionallyNotExported": ["CommonConnectOptions"]
+}

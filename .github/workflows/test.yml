@@ -24,6 +24,10 @@ on:
       - 'pnpm-workspace.yaml'
       - 'tsconfig*.json'
       - '.github/workflows/test.yml'
+      # The API reference is generated from the sources and committed
+      - 'docs/api/**'
+      - 'typedoc*.json'
+      - 'support/typedoc-*.mjs'
 
 # Only one run per branch at a time
 concurrency:
@@ -84,6 +88,25 @@ jobs:
         run: |
           pnpm build
           node support/check-declarations.mjs
+
+      # The API reference in docs/api is generated from the TSDoc and committed. A type the
+      # API names but does not export, or a broken {@link}, fails the run. Once: the output
+      # does not depend on the Node.js version.
+      - name: Check the API reference
+        if: ${{ matrix.node == '22' }}
+        run: pnpm run docs:check
+
+      # Regenerating must leave docs/api as committed. `git status` also sees new pages, which
+      # `git diff` would miss.
+      - name: Check the API reference is up to date
+        if: ${{ matrix.node == '22' }}
+        run: |
+          pnpm run docs
+          if [ -n "$(git status --porcelain docs/api)" ]; then
+            git status --short docs/api
+            echo "::error::docs/api is out of date: run \`pnpm run docs\` and commit the result."
+            exit 1
+          fi
 
       # release.yml sends this report to Coveralls under the release commit on main.
       # Once, from one Node version: the matrix jobs would upload the same artifact name.

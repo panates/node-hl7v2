@@ -57,13 +57,43 @@ function hexEncodingOf(message?: HL7Message): string {
   return /^(utf-?(16|32)|ucs-?2)/i.test(encoding) ? 'utf8' : encoding;
 }
 
+/**
+ * Escapes a value for HL7 text with the message's delimiters, or the defaults
+ * without a message.
+ *
+ * - The field, component, sub-component and repetition separators and the
+ *   escape character become `\F\`, `\S\`, `\T\`, `\R\` and `\E\`; the
+ *   truncation character, when the message declares one, becomes `\P\`.
+ * - A `Buffer`, typed array or array of bytes gives hexadecimal data
+ *   (`\X...\`) in the message's escape character.
+ * - Control characters: a CR is written as `\X000d\`, a LF or tab as it is,
+ *   any other as hexadecimal data of its bytes in the message's character set
+ *   (`\X0B\`), so a VT or FS cannot end an MLLP frame.
+ * - Highlighting (`\H\`, `\N\`), formatting (`\.br\`), character set
+ *   switches (`\Cxxyy\`, `\Mxxyyzz\`) and locally defined (`\Zxx\`)
+ *   sequences already in the value pass through unchanged.
+ * - Text that looks like hexadecimal data (`\X41\`) is escaped
+ *   (`\E\X41\E\`), since hexadecimal data is always read as the characters
+ *   it encodes. To send hexadecimal data, give those characters, or a
+ *   `Buffer`.
+ *
+ * @param value - The value. `null` gives `""` (HL7's null); `undefined` an
+ *   empty string.
+ * @param message - The message whose delimiters and character set are used.
+ * @returns The escaped text.
+ *
+ * @example
+ * ```ts
+ * hl7Escape('DOE^JOHN'); // 'DOE\S\JOHN'
+ * ```
+ */
 export function hl7Escape(value: string | null, message?: HL7Message): string {
   if (value === null) return '""';
   if (value == null) return '';
 
   const d = delimitersOf(message);
   const e = d.escape;
-  /** Binary data, in the message's own escape character */
+  /* Binary data, in the message's own escape character */
   if (Buffer.isBuffer(value) || isTypedArray(value) || Array.isArray(value)) {
     const bytes = Buffer.isBuffer(value) ? value : Buffer.from(value as any);
     return e + 'X' + bytes.toString('hex') + e;
@@ -82,10 +112,10 @@ export function hl7Escape(value: string | null, message?: HL7Message): string {
     'g',
   );
   return String(value).replace(pattern, (x, preserved, delimiter) => {
-    /** An instruction to the receiver passes through, as written */
+    /* An instruction to the receiver passes through, as written */
     if (preserved) return preserved;
     if (delimiter) return e + codes[delimiter] + e;
-    /**
+    /*
      * Control characters: a CR as `\X000d\` - the form HL7 systems commonly
      * read back - a LF or tab as it is. The rest go as
      * hexadecimal data: raw, a VT or FS would end the MLLP frame.
@@ -109,11 +139,31 @@ export function hl7Escape(value: string | null, message?: HL7Message): string {
   });
 }
 
+/**
+ * Unescapes HL7 text: `\F\ \S\ \T\ \R\ \E\` become the message's
+ * delimiters (the defaults without a message), `\P\` its truncation
+ * character when it declares one, `\X000d\` a CR, and other hexadecimal data
+ * the characters its bytes encode in the message's character set (UTF-8 for a
+ * UTF-16 or UTF-32 message). Highlighting, formatting, character set switch
+ * and locally defined sequences are kept as written; any other sequence gives
+ * its content.
+ *
+ * @param value - The HL7 text.
+ * @param message - The message whose delimiters and character set are used.
+ * @returns The text; a `Buffer` when the value is hexadecimal data as a
+ *   whole; `null` for `""` (HL7's null).
+ *
+ * @example
+ * ```ts
+ * hl7UnEscape('DOE\\S\\JOHN'); // 'DOE^JOHN'
+ * hl7UnEscape('""'); // null
+ * ```
+ */
 export function hl7UnEscape(value: string, message?: HL7Message) {
   if (value === '""') return null;
   const d = delimitersOf(message);
   const e = escapeRegExp(d.escape);
-  /** A value that is hexadecimal data as a whole is binary data (ED, ...) */
+  /* A value that is hexadecimal data as a whole is binary data (ED, ...) */
   const m = value.match(new RegExp(`^${e}x([a-f0-9]*)${e}$`, 'i'));
   if (m) return Buffer.from(m[1], 'hex');
 

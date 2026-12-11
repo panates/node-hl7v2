@@ -69,7 +69,7 @@ The [documentation](./docs/README.md) covers all three packages:
 
 - [Getting started](./docs/getting-started.md)
 - Guide: [Messages](./docs/messages.md) · [Paths](./docs/paths.md) · [Objects](./docs/objects.md) · [TypeScript](./docs/typescript.md) · [Message structures](./docs/structure.md) · [Validation](./docs/validation.md) · [Acknowledgments](./docs/acknowledgments.md) · [Character sets and escaping](./docs/encoding.md) · [Dates and numbers](./docs/dates-and-numbers.md) · [Batches](./docs/batches.md) · [Network](./docs/network.md) · [Dictionary](./docs/dictionary.md)
-- API reference: [hl7v2](./docs/api/hl7v2.md) · [hl7v2-net](./docs/api/net.md) · [hl7v2-dictionary](./docs/api/dictionary.md)
+- API reference: [hl7v2](./docs/api/hl7v2/README.md) · [hl7v2-net](./docs/api/hl7v2-net/README.md) · [hl7v2-dictionary](./docs/api/hl7v2-dictionary/README.md)
 - [Migrating from v1 to v2](./docs/MIGRATION-v1-to-v2.md)
 
 ## Examples

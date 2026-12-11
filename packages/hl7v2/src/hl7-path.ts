@@ -4,28 +4,41 @@ import { HL7MessageNode } from './hl7-message-node.js';
 import { HL7Segment } from './hl7-segment.js';
 
 /**
- * A location in a message, in the notation common among HL7 tools:
+ * A location in a message, as `parseHL7Path()` reads it:
  *
- *   PID-5-1                 the first PID, field 5, component 1
- *   OBX(2)-5                the third OBX of the message, field 5
- *   PID-3(1)-1              PID-3's second repetition, component 1
- *   PID-5-1-2               component 1, sub-component 2
- *   /PATIENT_RESULT/ORDER_OBSERVATION(1)/OBX(0)-5
- *                           through the message structure's groups
+ * ```text
+ * PID-5-1                 the first PID, field 5, component 1
+ * OBX(2)-5                the third OBX of the message, field 5
+ * PID-3(1)-1              PID-3's second repetition, component 1
+ * PID-5-1-2               component 1, sub-component 2
+ * /PATIENT_RESULT/ORDER_OBSERVATION(1)/OBX(0)-5
+ *                         through the message structure's groups
+ * ```
  *
  * Numbers in parentheses (group, segment and field repetitions) count from
  * 0; field, component and sub-component numbers from 1. A path with groups
- * starts with "/"; without them a segment is searched in the whole message,
- * as Terser's "/." does. A group is found by its name in any version (see
- * HL7MessageNode.getNode()).
+ * starts with `/`; without them a segment is searched in the whole message. A
+ * group is found by its name in any version (see `HL7MessageNode.getNode()`).
  */
 export interface HL7Path {
-  groups: { name: string; index: number }[];
+  /** The path's groups, with their repetition indexes, from 0. */
+  groups: {
+    /** The group name. */
+    name: string;
+    /** The group's repetition, from 0. */
+    index: number;
+  }[];
+  /** The segment ID. */
   segment: string;
+  /** The segment's repetition, from 0. Default 0. */
   segmentIndex: number;
+  /** The field position, from 1; `undefined` when the path ends at the segment. */
   field?: number;
+  /** The field repetition, from 0. Default 0. */
   repetition: number;
+  /** The component position, from 1; `undefined` when the path does not reach it. */
   component?: number;
+  /** The sub-component position, from 1; `undefined` when the path does not reach it. */
   subComponent?: number;
 }
 
@@ -112,14 +125,17 @@ type CheckParts<
   : P;
 
 /**
- * A path checked against version V when the compiler knows both: P itself
- * when its field is one the version defines for the segment, and its
- * component and sub-component ones the field's data type has; otherwise a
- * message saying what is not - "DG1-2 is not a field of DG1 in 2.6",
- * "PID-5-99: XPN has no component 99 in 2.6" - for the compiler to report.
- * A field of a type the version does not define (OBX-5's VARIES) takes any
- * component. A path only known at run time, an untyped message's path or a
- * Z segment's is taken as it is.
+ * The path type `HL7Message.get()`, `getDate()` and `set()` take. For a
+ * message of a known version and a literal path, it is `P` itself when the
+ * field is one the version defines for the segment, and the component and
+ * sub-component are ones the field's data type has. Otherwise it is a string
+ * literal saying what is wrong, which the compiler reports:
+ * `"DG1-2 is not a field of DG1 in 2.6"`,
+ * `"PID-5: XPN has no component 99 in 2.6"`.
+ *
+ * A field of a type the version does not define (OBX-5's `VARIES`) takes any
+ * component. A path held in a `string`, a path of an untyped message, and a Z
+ * segment's path are taken as they are.
  */
 export type HL7CheckedPath<
   V extends HL7Message['version'],
@@ -142,6 +158,22 @@ export type HL7CheckedPath<
 const ITEM = /^([A-Za-z0-9_]+)(?:\((\d+)\))?$/;
 const FIELD = /^(\d+)(?:\((\d+)\))?$/;
 
+/**
+ * Parses a path (see `HL7Path`). A leading `.` after the first `/` is ignored
+ * (`/.PID-5`). The segment ID must be three characters: an uppercase letter
+ * followed by uppercase letters or digits.
+ *
+ * @param path - The path text.
+ * @returns The parsed path.
+ * @throws `Error` (`Invalid HL7 path "..."`) for a path that is not valid.
+ *
+ * @example
+ * ```ts
+ * parseHL7Path('/PATIENT_RESULT/ORDER_OBSERVATION(1)/OBX(2)-5(1)-3-2');
+ * // { groups: [{ name: 'PATIENT_RESULT', index: 0 }, { name: 'ORDER_OBSERVATION', index: 1 }],
+ * //   segment: 'OBX', segmentIndex: 2, field: 5, repetition: 1, component: 3, subComponent: 2 }
+ * ```
+ */
 export function parseHL7Path(path: string): HL7Path {
   const invalid = () => new Error(`Invalid HL7 path "${path}"`);
   let text = path.trim();
@@ -183,7 +215,15 @@ export function parseHL7Path(path: string): HL7Path {
   return out;
 }
 
-/** The segment a path names, or undefined when the message has none there */
+/**
+ * Returns the segment a parsed path names. Without groups it is
+ * `message.getSegment(path.segment, path.segmentIndex)`; with groups, the
+ * segment found through `buildStructureTree()` and `HL7MessageNode.getNode()`.
+ *
+ * @param message - The message.
+ * @param path - The parsed path.
+ * @returns The segment, or `undefined` when the message has none there.
+ */
 export function findPathSegment(
   message: HL7Message<any>,
   path: HL7Path,
@@ -200,9 +240,15 @@ export function findPathSegment(
 }
 
 /**
- * The value at a path. Ending at a segment or field it is the field's first
- * component's, ending at a component its first sub-component's, as Terser.get
- * reads it; undefined where there is none.
+ * Returns the value at a path: what `HL7Message.get()` returns, without the
+ * compile-time path check. A path that ends at a segment or a field gives the
+ * field's first component's value; one that ends at a component gives its
+ * first sub-component's.
+ *
+ * @param message - The message.
+ * @param pathText - The path.
+ * @returns The value, or `undefined` where there is none.
+ * @throws `Error` when the path is not valid.
  */
 export function getPathValue(message: HL7Message<any>, pathText: string): any {
   const path = parseHL7Path(pathText);
@@ -215,9 +261,17 @@ export function getPathValue(message: HL7Message<any>, pathText: string): any {
 }
 
 /**
- * Sets the value at a path. A segment the message does not have is added at
- * its end - for a path without groups, and only as the next occurrence:
- * PID(1) when there is one PID. Through groups the segment must exist.
+ * Sets the value at a path: what `HL7Message.set()` does, without the
+ * compile-time path check. A segment the message does not have is added where
+ * the message structure puts it, through groups too, and only as the next
+ * occurrence (`PID(1)` when there is one PID).
+ *
+ * @param message - The message.
+ * @param pathText - The path. It must name a field.
+ * @param value - The value to set.
+ * @throws `Error` when the path is not valid, does not name a field, skips an
+ *   occurrence, or names a segment that, once added, would not be where the
+ *   path says.
  */
 export function setPathValue(
   message: HL7Message<any>,
@@ -234,9 +288,9 @@ export function setPathValue(
     .setValue(value, path.component, path.subComponent);
 }
 
-/**
- * Adds the segment a path names, where the message structure puts it, as
- * Terser.set() does: a missing NK1 goes before PV1 in an ADT_A01, a new
+/*
+ * Adds the segment a path names, where the message structure puts it: a
+ * missing NK1 goes before PV1 in an ADT_A01, a new
  * /ORDER_OBSERVATION(1)/OBSERVATION(1)/OBX after that order's last
  * observation. Only the next repetition can be added - a path skipping one
  * is refused - and only a segment that, added, is where the path says: one

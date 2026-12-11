@@ -30,13 +30,26 @@ import {
  * too. The whole is one character set: the BOM's, or the first message's.
  */
 
-/** A batch: its BHS and BTS, and the messages between them */
+/**
+ * A batch (HL7 batch protocol): its BHS and BTS, and the messages between
+ * them.
+ */
 export class HL7Batch {
+  /** The BHS segment. */
   header?: HL7Segment;
+  /** The BTS segment. */
   trailer?: HL7Segment;
+  /** The messages, in order. */
   messages: HL7Message[] = [];
 
-  /** A batch with a BHS (its date/time set) and a BTS, in the given version */
+  /**
+   * Creates a batch with a BHS, BHS-7 (batch creation date/time) set to now,
+   * and a BTS.
+   *
+   * @param version - The version the header and trailer are read with.
+   *   Default `'2.5'`.
+   * @returns The new batch.
+   */
   static create(version: string = '2.5'): HL7Batch {
     const batch = new HL7Batch();
     const carrier = new HL7Message(version as any);
@@ -46,7 +59,12 @@ export class HL7Batch {
     return batch;
   }
 
-  /** The batch as HL7 text, BTS-1 set to the number of messages */
+  /**
+   * Returns the batch as HL7 text: BHS, the messages, BTS, joined with CR,
+   * with no CR after the last. BTS-1 is set to the number of messages. When
+   * there is a header but no trailer, a BTS is written; when there is neither,
+   * only the messages.
+   */
   toHL7String(): string {
     const lines: string[] = [];
     if (this.header) lines.push(this.header.toHL7String());
@@ -65,10 +83,18 @@ export class HL7Batch {
   }
 }
 
-/** A batch file: its FHS and FTS, and the batches between them */
+/**
+ * A batch file: its FHS and FTS, and the batches between them, as
+ * `[FHS] { [BHS] { MSH ... } [BTS] } [FTS]`. A file with no FHS, no BHS, or
+ * neither (bare messages one after another) is read too. The whole file is
+ * one character set: its byte order mark's, or the first message's MSH-18.
+ */
 export class HL7BatchFile {
+  /** The FHS segment. */
   header?: HL7Segment;
+  /** The FTS segment. */
   trailer?: HL7Segment;
+  /** The batches, in order. */
   batches: HL7Batch[] = [];
 
   /** Every message of every batch, in order */
@@ -76,7 +102,23 @@ export class HL7BatchFile {
     return this.batches.flatMap(b => b.messages);
   }
 
-  /** A file with an FHS (its date/time set) and an FTS, in the given version */
+  /**
+   * Creates a file with an FHS, FHS-7 (file creation date/time) set to now,
+   * and an FTS.
+   *
+   * @param version - The version the header and trailer are read with.
+   *   Default `'2.5'`.
+   * @returns The new file.
+   *
+   * @example
+   * ```ts
+   * const file = HL7BatchFile.create();
+   * const batch = HL7Batch.create();
+   * batch.messages.push(message1, message2);
+   * file.batches.push(batch);
+   * fs.writeFileSync('out.hl7', file.toBuffer());
+   * ```
+   */
   static create(version: string = '2.5'): HL7BatchFile {
     const file = new HL7BatchFile();
     const carrier = new HL7Message(version as any);
@@ -86,7 +128,11 @@ export class HL7BatchFile {
     return file;
   }
 
-  /** The file as HL7 text, FTS-1 set to the number of batches */
+  /**
+   * Returns the file as HL7 text: FHS, the batches, FTS, joined with CR,
+   * ending with a CR. FTS-1 is set to the number of batches. When there is a
+   * header but no trailer, an FTS is written.
+   */
   toHL7String(): string {
     const lines: string[] = [];
     if (this.header) lines.push(this.header.toHL7String());
@@ -101,7 +147,14 @@ export class HL7BatchFile {
     return lines.filter(Boolean).join(CR) + CR;
   }
 
-  /** The file encoded in the first message's character set (see HL7Message.toBuffer()) */
+  /**
+   * Returns `toHL7String()` encoded with the first message's character set, as
+   * `HL7Message.toBuffer()` encodes (see `encodeHL7String()`).
+   *
+   * @param options - `defaultCharset`: the character set used when the first
+   *   message's is one this library does not know. Default UTF-8.
+   * @returns The encoded file.
+   */
   toBuffer(options?: { defaultCharset?: string }): Buffer {
     return encodeHL7String(
       this.toHL7String(),
@@ -112,8 +165,28 @@ export class HL7BatchFile {
   }
 
   /**
-   * Reads a batch file - or a single batch, or bare messages one after
-   * another. Each message is parsed with the given options.
+   * Reads a batch file, a single batch, or bare messages one after another.
+   *
+   * A `Buffer` is decoded with its byte order mark, or with the character set
+   * the first message's MSH-18 names (`options.defaultCharset` when it is
+   * unknown). MLLP framing characters are removed. Lines may end with CR,
+   * CR LF, or (with no CR in the input) LF. Messages outside a BHS/BTS pair
+   * are put in a batch with no header. Each message is parsed with
+   * `HL7Message.parse(text, options)`. The FHS, BHS, BTS and FTS segments are
+   * read in the first message's version.
+   *
+   * @param input - The file as a string or a `Buffer`.
+   * @param options - Parse options for each message.
+   * @returns The file.
+   * @throws `HL7Error` with code 100 and `line` for an FHS after the start, a
+   *   BTS without a batch, or a segment outside a message; any error
+   *   `HL7Message.parse()` throws for a message.
+   *
+   * @example
+   * ```ts
+   * const file = HL7BatchFile.parse(fs.readFileSync('results.hl7'));
+   * for (const message of file.messages) store(message);
+   * ```
    */
   static parse(
     input: string | Buffer,

@@ -1,0 +1,14 @@
+{
+  "$schema": "https://typedoc.org/schema.json",
+  "extends": ["@panates/typedoc-config/typedoc.json"],
+  "name": "node-hl7v2",
+  "entryPointStrategy": "packages",
+  "entryPoints": ["packages/dictionary", "packages/hl7v2", "packages/net"],
+  "plugin": [
+    "typedoc-plugin-markdown",
+    "./node_modules/@panates/typedoc-config/member-order.js",
+    "./support/typedoc-generated-types.mjs"
+  ],
+  "out": "docs/api",
+  "intentionallyNotExported": ["PathTarget", "CheckParts"]
+}

@@ -27,13 +27,16 @@
     "examples": "tsc -p examples/tsconfig.json && node examples/run-all.mjs",
     "lint": "rman lint",
     "check": "rman check",
-    "format": "rman format"
+    "format": "rman format",
+    "docs": "typedoc",
+    "docs:check": "typedoc --emit none --treatValidationWarningsAsErrors"
   },
   "devDependencies": {
-    "@panates/eslint-config-ts": "^2.5.2",
-    "@panates/prettier-config": "^1.1.1",
-    "@panates/rman-preset": "^2.3.2",
-    "@panates/tsconfig": "^2.1.10",
+    "@panates/eslint-config-ts": "^3.0.0",
+    "@panates/prettier-config": "^2.0.0",
+    "@panates/rman-preset": "^3.0.0",
+    "@panates/tsconfig": "^3.0.0",
+    "@panates/typedoc-config": "^2.0.0",
     "@swc-node/register": "^1.12.1",
     "@swc/core": "^1.16.30",
     "@swc/helpers": "^0.5.24",
@@ -50,6 +53,8 @@
     "prettier": "^3.10.2",
     "rimraf": "^6.1.4",
     "tslib": "^2.9.1",
+    "typedoc": "^0.28.20",
+    "typedoc-plugin-markdown": "^4.14.1",
     "typescript": "^6.0.3"
   }
 }

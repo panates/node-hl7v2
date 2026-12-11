@@ -1,0 +1,9 @@
+{
+  "$schema": "https://typedoc.org/schema.json",
+  "extends": ["@panates/typedoc-config/typedoc.json"],
+  "plugin": [
+    "typedoc-plugin-markdown",
+    "./node_modules/@panates/typedoc-config/member-order.js",
+    "./support/typedoc-generated-types.mjs"
+  ]
+}

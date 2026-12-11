@@ -29,24 +29,97 @@ import type {
   HL7ResponseHook,
 } from './types.js';
 
+/**
+ * An MLLP server over TCP or TLS. It wraps a `net.Server` or `tls.Server`,
+ * wraps each accepted connection in an `HL7Socket`, and passes each
+ * received message to its handlers through an internal {@link HL7Router}.
+ * It answers each message with the acknowledgment its MSH-15 and MSH-16 ask
+ * for, and answers a batch with a reply batch.
+ *
+ * The constructor is protected: create a server with `createServer()` or
+ * `createTlsServer()`.
+ *
+ * @example
+ * ```ts
+ * const server = HL7Server.createServer(undefined, { validate: true });
+ * server.use('ADT^A01', req => {
+ *   console.log('Admit', req.message.get('PID-5-1'));
+ * });
+ * await server.listen(2575);
+ * ```
+ */
 export class HL7Server extends AsyncEventEmitter<HL7Server.Events> {
+  /** The underlying Node.js server. */
   protected _server: net.Server | tls.Server;
+  /** The open connections. */
   protected _sockets = new Set<HL7Socket>();
+  /** The router the `use()`, `onError()` and `beforeResponse()` calls go to. */
   protected _router = new HL7Router();
+  /** The messages and batches being processed, for `close()` to wait for. */
   protected _runningHandlers = new Set<Promise<void>>();
+  /** Set while `close()` runs. */
   protected _closing?: boolean;
+  /**
+   * Parse received messages and batches in strict mode. Applies to
+   * connections accepted after a change. See {@link HL7Server.Options}.
+   */
   parseStrict?: boolean;
+  /**
+   * The character set for a received message with an empty or unknown
+   * MSH-18. Applies to connections accepted after a change. See
+   * {@link HL7Server.Options}.
+   */
   defaultCharset?: string;
+  /**
+   * Validate received messages. Read when a message arrives, so a change
+   * applies to the next message. See {@link HL7Server.Options}.
+   */
   validate?: boolean | HL7ValidateOptions;
+  /**
+   * When the accept acknowledgment is sent. Read when a message arrives. See
+   * {@link HL7Server.Options}.
+   */
   acceptAcknowledgment?: HL7AcceptAcknowledgment;
+  /**
+   * What the reply to a received batch carries. Read when a batch has been
+   * processed. See {@link HL7Server.Options}.
+   */
   batchAcknowledgment?: HL7BatchAcknowledgment;
+  /**
+   * MSH-3 of the acknowledgments the server sends. Read when an
+   * acknowledgment is sent. See {@link HL7Server.Options}.
+   */
   applicationName?: string;
+  /**
+   * MSH-4 of the acknowledgments the server sends. Read when an
+   * acknowledgment is sent. See {@link HL7Server.Options}.
+   */
   facilityName?: string;
+  /**
+   * The largest frame, in bytes, a connection accepts. Applies to
+   * connections accepted after a change. See {@link HL7Server.Options}.
+   */
   maxBufferPerSocket?: number;
+  /**
+   * Milliseconds the handlers get for a message. Read when a message
+   * arrives. See {@link HL7Server.Options}.
+   */
   responseTimeout?: number;
 
   /**
-   * Creates a HL7 TCP server
+   * Creates a server for plain TCP connections.
+   *
+   * @param listenerOptions - Passed to `net.createServer()`.
+   * @param options - The server's own options.
+   * @returns The server. Call `listen()` to start it.
+   *
+   * @example
+   * ```ts
+   * const server = HL7Server.createServer(undefined, {
+   *   responseTimeout: 10000,
+   *   batchAcknowledgment: 'errors',
+   * });
+   * ```
    */
   static createServer(
     listenerOptions?: net.ServerOpts,
@@ -56,7 +129,22 @@ export class HL7Server extends AsyncEventEmitter<HL7Server.Events> {
   }
 
   /**
-   * Creates a secure HL7 TCP server
+   * Creates a server for TLS connections. A connection is taken once its TLS
+   * handshake is done (the `secureConnection` event of `tls.Server`). A
+   * failed handshake is reported as an `error` event with no socket.
+   *
+   * @param listenerOptions - Passed to `tls.createServer()`: the key and the
+   * certificate, among others.
+   * @param options - The server's own options.
+   * @returns The server. Call `listen()` to start it.
+   *
+   * @example
+   * ```ts
+   * const server = HL7Server.createTlsServer({
+   *   key: readFileSync('server-key.pem'),
+   *   cert: readFileSync('server-cert.pem'),
+   * });
+   * ```
    */
   static createTlsServer(
     listenerOptions: tls.TlsOptions,
@@ -65,6 +153,12 @@ export class HL7Server extends AsyncEventEmitter<HL7Server.Events> {
     return new HL7Server(tls.createServer(listenerOptions), options);
   }
 
+  /**
+   * Wraps a Node.js server. Use `createServer()` or `createTlsServer()`.
+   *
+   * @param server - The `net.Server` or `tls.Server`.
+   * @param options - The server's options.
+   */
   protected constructor(
     server: net.Server | tls.Server,
     options?: HL7Server.Options,
@@ -80,7 +174,7 @@ export class HL7Server extends AsyncEventEmitter<HL7Server.Events> {
     this.applicationName = options?.applicationName;
     this.facilityName = options?.facilityName;
     this._server = server;
-    /**
+    /*
      * A TLS server's 'connection' is the raw TCP socket, still encrypted; the
      * decrypted one comes with 'secureConnection', after the handshake
      */
@@ -98,48 +192,62 @@ export class HL7Server extends AsyncEventEmitter<HL7Server.Events> {
     this._server.on('error', error => this.emit('error', error, undefined));
   }
 
-  /**
-   *
-   */
+  /** Whether the server is listening for connections. */
   get listening(): boolean {
     return this._server.listening;
   }
 
-  /**
-   *
-   */
-  /** The connections open now */
+  /** The number of connections open now. */
   get connections(): number {
     return this._sockets.size;
   }
 
   /**
-   * Set this property to reject connections when the server's connection count gets high.
-   * It is not recommended to use this option once a socket has been sent to a child with child_process.fork().
+   * The `maxConnections` of the underlying Node.js server: connections are
+   * rejected once the count reaches it. Not recommended once a socket has
+   * been sent to a child with `child_process.fork()`.
    */
   get maxConnections(): number {
     return this._server.maxConnections;
   }
 
+  /** Sets `maxConnections` on the underlying Node.js server. */
   set maxConnections(value: number) {
     this._server.maxConnections = value;
   }
 
   /**
-   * Set this property to true to begin closing connections once the number of
-   * connections reaches the maxConnections threshold.
-   * This setting is only effective in cluster mode.
+   * The `dropMaxConnection` of the underlying Node.js server (Node.js 22.12
+   * and 23.1 or later): begin closing connections once `maxConnections` is
+   * reached. Effective only in cluster mode.
    */
   get dropMaxConnection(): boolean {
     // Added in: NodeJS v23.1.0, v22.12.0
     return (this._server as any).dropMaxConnection;
   }
 
+  /** Sets `dropMaxConnection` on the underlying Node.js server. */
   set dropMaxConnection(value: boolean) {
     // Added in: NodeJS v23.1.0, v22.12.0
     (this._server as any).dropMaxConnection = value;
   }
 
+  /**
+   * Starts listening, with the arguments of `net.Server.listen()`. Port `0`
+   * asks the operating system for a free port; `address()` tells which.
+   *
+   * @param port - The port.
+   * @param hostname - The host name or address to bind to.
+   * @param backlog - The largest length of the queue of pending connections.
+   * @returns Resolves on the `listening` event. Rejects when the server
+   * emits `error` first (a port in use, say).
+   *
+   * @example
+   * ```ts
+   * await server.listen(0);
+   * const { port } = server.address() as AddressInfo;
+   * ```
+   */
   listen(port?: number, hostname?: string, backlog?: number): Promise<void>;
   listen(port?: number, hostname?: string): Promise<void>;
   listen(port?: number, backlog?: number): Promise<void>;
@@ -165,33 +273,41 @@ export class HL7Server extends AsyncEventEmitter<HL7Server.Events> {
   }
 
   /**
-   * Returns the bound `address`, the address `family` name, and `port` of the server
-   * as reported by the operating system if listening on an IP socket
-   * (useful to find which port was assigned when getting an OS-assigned address):
-   * `{ port: 12346, family: 'IPv4', address: '127.0.0.1' }`.
+   * The bound address, as `net.Server.address()` returns it.
    *
-   * For a server listening on a pipe or Unix domain socket, the name is returned
-   * as a string.
-   *
-   * `server.address()` returns `null` before the `'listening'` event has been
-   * emitted or after calling `server.close()`.
+   * @returns `{ port, family, address }` for an IP socket, the name for a
+   * pipe or Unix domain socket, or `null` before listening or after closing.
    */
   address(): AddressInfo | string | null {
     return this._server.address();
   }
 
   /**
-   * Stops the server: no new connections; the open ones are closed - after
-   * the running handlers finish, waiting up to waitRunningHandlers ms
+   * Stops the server. It accepts no new connections. With
+   * `waitRunningHandlers`, it waits up to that long for the messages still
+   * being processed. Then it closes every connection, each one waiting up to
+   * the same time for its own `sendMessageWaitAck()` and `sendBatchWaitAck()`
+   * calls in progress (see `HL7Socket.close()`). Then it closes the
+   * underlying server.
+   *
+   * @param waitRunningHandlers - Milliseconds to wait. Without it, it does
+   * not wait.
+   * @returns Resolves once the server is closed, or at once when it is not
+   * listening.
+   *
+   * @example
+   * ```ts
+   * await server.close(5000); // wait up to 5 s for running handlers
+   * ```
    */
   async close(waitRunningHandlers?: number): Promise<void> {
     if (!this.listening) return;
     this._closing = true;
 
-    /** Wait for running handlers to finish */
+    // Wait for running handlers to finish
     if (waitRunningHandlers && this._runningHandlers.size > 0) {
       await new Promise<void>(resolve => {
-        /** Timeout timer will resolve this promise to stop waiting */
+        // Timeout timer will resolve this promise to stop waiting
         const timer = setTimeout(() => {
           resolve();
         }, waitRunningHandlers).unref();
@@ -215,8 +331,41 @@ export class HL7Server extends AsyncEventEmitter<HL7Server.Events> {
     });
   }
 
-  /** See HL7Router.use(): `server.use('ADT^A01', handler)` */
+  /**
+   * Adds a handler, or a whole router, for every received message, or, given
+   * a filter first, for the messages it matches. Handlers run in ascending
+   * numeric `priority` (default `0`), and in the order they were added within
+   * one priority. See `HL7Router.use()`.
+   *
+   * A message no handler answers is acknowledged `AA`. A handler that throws,
+   * or passes an error to `next()`, makes it `AE`, or `AR` for an `HL7Error`
+   * with an HL7 error code from 200 to 203. Acknowledgments, and responses to
+   * this side's own requests, are never routed.
+   *
+   * @param handler - The handler, or a router.
+   * @param priority - The order the handler runs in. Default `0`.
+   *
+   * @example
+   * ```ts
+   * server.use('ADT^A01', (req, res) => admit(req.message));
+   * server.use(['ORU^R01', 'ORU^R30'], req => storeResults(req.message));
+   * server.use('ADT', adtRouter); // a whole router, for every ADT message
+   * server.use((req, res, next) => {
+   *   audit(req.message);
+   *   next();
+   * }, -10); // before the handlers of priority 0
+   * ```
+   */
   use(handler: HL7Router | HL7Middleware, priority?: number): void;
+  /**
+   * Adds a handler, or a router's handlers, for the messages `filter`
+   * matches. See the form without a filter for the order handlers run in.
+   *
+   * @param filter - Which messages the handler takes. See
+   * {@link HL7MessageFilter}.
+   * @param handler - The handler, or a router.
+   * @param priority - The order the handler runs in. Default `0`.
+   */
   use(
     filter: HL7MessageFilter,
     handler: HL7Router | HL7Middleware,
@@ -226,22 +375,52 @@ export class HL7Server extends AsyncEventEmitter<HL7Server.Events> {
     (this._router.use as any)(...args);
   }
 
+  /**
+   * Adds an error handler, or the error handlers of a router. Error handlers
+   * run, in ascending `priority`, when a handler throws or passes an error to
+   * `next()`. They see the error but do not clear it: once they have run,
+   * the request is answered with a NAK for the error (unless a handler
+   * answered it already) and the server emits `error`. See
+   * `HL7Router.onError()`.
+   *
+   * @param handler - The error handler, or a router.
+   * @param priority - The order the handler runs in. Default `0`.
+   *
+   * @example
+   * ```ts
+   * server.onError((error, req) => {
+   *   console.error(`${req.message.controlId} failed:`, error.message);
+   * });
+   * ```
+   */
   onError(handler: HL7Router | HL7ErrorMiddleware, priority = 0) {
     this._router.onError(handler, priority);
   }
 
   /**
-   * See HL7Router.beforeResponse(): `server.beforeResponse(ack => ...)` sees
-   * every answer the server sends to a request. A hook that throws is
-   * reported as an `error` event, and the answer is sent without it.
+   * Adds a hook called with every answer the server sends to a request,
+   * before it goes out: to change it, replace it or send nothing. A hook that
+   * throws is reported as an `error` event, and the answer is sent without
+   * it. See `HL7Router.beforeResponse()`.
+   *
+   * @param hook - The hook.
+   *
+   * @example
+   * ```ts
+   * server.beforeResponse((ack, { kind }) => {
+   *   if (kind === 'accept' && ack.get('MSA-1') === 'CA') ack.set('MSA-1', 'AA');
+   * });
+   * ```
    */
   beforeResponse(hook: HL7ResponseHook) {
     this._router.beforeResponse(hook);
   }
 
   /**
-   * Asynchronously get the number of concurrent connections on the server. Works
-   * when sockets were sent to forks.
+   * The number of open connections, from `net.Server.getConnections()`.
+   * Works when sockets were sent to forks.
+   *
+   * @returns The number of connections.
    */
   async getConnections(): Promise<number> {
     return new Promise((resolve, reject) => {
@@ -257,9 +436,10 @@ export class HL7Server extends AsyncEventEmitter<HL7Server.Events> {
   }
 
   /**
-   * Opposite of `unref()`, calling `ref()` on a previously `unref`ed server will _not_ let
-   * the program exit if it's the only server left (the default behavior).
-   * If the server is `ref`ed calling `ref()` again will have no effect.
+   * Undoes `unref()`: the program does not exit while this server runs (the
+   * default). As `net.Server.ref()`.
+   *
+   * @returns The server.
    */
   ref(): this {
     this._server.ref();
@@ -267,14 +447,21 @@ export class HL7Server extends AsyncEventEmitter<HL7Server.Events> {
   }
 
   /**
-   * Calling `unref()` on a server will allow the program to exit if this is the only
-   * active server in the event system. If the server is already `unref`ed calling`unref()` again will have no effect.
+   * Lets the program exit when this server is the only thing left running.
+   * As `net.Server.unref()`.
+   *
+   * @returns The server.
    */
   unref(): this {
     this._server.unref();
     return this;
   }
 
+  /**
+   * Wraps an accepted connection in an `HL7Socket` and forwards its events.
+   *
+   * @param tcpSocket - The accepted socket; for TLS, after the handshake.
+   */
   protected _connectionListener(tcpSocket: Socket) {
     const socket = new HL7Socket(tcpSocket, {
       maxBufferSize: this.maxBufferPerSocket,
@@ -303,6 +490,12 @@ export class HL7Server extends AsyncEventEmitter<HL7Server.Events> {
     this.emit('connection', socket);
   }
 
+  /**
+   * Processes a received message, and keeps track of it for `close()`.
+   *
+   * @param message - The received message.
+   * @param socket - The connection it came on.
+   */
   protected _onMessage(message: HL7Message, socket: HL7Socket) {
     const running = this._process(message, socket);
     this._runningHandlers.add(running);
@@ -312,9 +505,12 @@ export class HL7Server extends AsyncEventEmitter<HL7Server.Events> {
   }
 
   /**
-   * Answers a received batch with a batch (see helpers/batch): its messages
-   * processed in turn, each as if it came alone, their acknowledgments
-   * gathered into the reply - none sent on their own
+   * Answers a received batch with a batch. Its messages are processed in
+   * turn, each as if it came alone. Their acknowledgments are gathered into
+   * the reply, as `batchAcknowledgment` keeps them; none is sent on its own.
+   *
+   * @param file - The received batch file.
+   * @param socket - The connection it came on.
    */
   protected _onBatch(file: HL7BatchFile, socket: HL7Socket) {
     const running = (async () => {
@@ -339,9 +535,11 @@ export class HL7Server extends AsyncEventEmitter<HL7Server.Events> {
   }
 
   /**
-   * The server's identity on an acknowledgment it sends: MSH-3 and MSH-4
-   * from applicationName and facilityName, when given - otherwise they are
-   * the received MSH-5 and MSH-6
+   * Puts the server's identity on an acknowledgment it sends: MSH-3 and
+   * MSH-4 from `applicationName` and `facilityName`, when they are set.
+   * Otherwise they stay the received MSH-5 and MSH-6.
+   *
+   * @param message - An answer about to be sent. Only an `ACK` is changed.
    */
   protected _identify(message: HL7Message) {
     if (!message.messageType.startsWith('ACK')) return;
@@ -357,13 +555,20 @@ export class HL7Server extends AsyncEventEmitter<HL7Server.Events> {
     }
   }
 
-  /** Processes one message: accepts it, routes it, answers it */
+  /**
+   * Processes one message: accepts it, routes it and answers it.
+   *
+   * @param message - The received message.
+   * @param socket - The connection it came on.
+   * @param batch - The replies of the batch it came in, when it came in one.
+   * @returns Resolves once the message is answered.
+   */
   protected _process(
     message: HL7Message,
     socket: HL7Socket,
     batch?: HL7BatchReplies,
   ): Promise<void> {
-    /** A response to our own request, or any acknowledgment, is not answered */
+    // A response to our own request, or any acknowledgment, is not answered
     if (!isRoutable(message, socket)) return Promise.resolve();
     const when = this.acceptAcknowledgment ?? 'receipt';
     /* Every answer goes through the request: the hooks, then out */
@@ -387,14 +592,14 @@ export class HL7Server extends AsyncEventEmitter<HL7Server.Events> {
       const res = new HL7Response(req);
       const timeoutTimer = setTimeout(() => {
         try {
-          /** A handler that answered and is still running is not interrupted */
+          // A handler that answered and is still running is not interrupted
           if (res.finished) return;
           res.failed(new HL7ExchangeError('Response timeout'));
           req.sendAccept(res.error);
           if (res.acknowledgmentWanted)
             req.send(res.message, 'reject', res.error);
         } catch (e: any) {
-          /** The socket may be gone - sendMessage reports that as an error event too */
+          // The socket may be gone - sendMessage reports that as an error event too
           this.emit('error', e, socket);
         } finally {
           done();
@@ -411,45 +616,112 @@ export class HL7Server extends AsyncEventEmitter<HL7Server.Events> {
 }
 
 export namespace HL7Server {
+  /**
+   * The events of an `HL7Server`, with their arguments.
+   *
+   * @example
+   * ```ts
+   * server.on('connection', socket =>
+   *   console.log(`Connected: ${socket.remoteAddress}:${socket.remotePort}`),
+   * );
+   * server.on('error', (error, socket) => console.error(error.message));
+   * ```
+   */
   export interface Events {
+    /** The server is listening. */
     listening: [];
+    /** The server closed (the underlying server's `close` event), once per close. */
     close: [];
+    /** A connection was accepted (for TLS, after the handshake). */
     connection: [socket: HL7Socket];
+    /** A connection closed. */
     disconnect: [socket: HL7Socket];
+    /** A connection was dropped because `maxConnections` was reached. */
     drop: [data?: net.DropArgument];
+    /**
+     * A server, TLS handshake, connection, parse or handler error. The socket
+     * is `undefined` for errors of the server itself.
+     */
     error: [error: Error, HL7Socket | undefined];
+    /**
+     * A message was received, before it is processed. Emitted for every
+     * message, acknowledgments and responses included.
+     */
     message: [message: HL7Message, socket: HL7Socket];
+    /** A batch was received (one block starting with FHS or BHS), before it is processed. */
     batch: [file: HL7BatchFile, socket: HL7Socket];
+    /** A message was written to a connection. */
     send: [message: HL7Message, socket: HL7Socket];
+    /** A batch was written to a connection. */
     sendBatch: [file: HL7BatchFile, socket: HL7Socket];
+    /** A complete MLLP frame was received, start and end bytes included. */
     data: [Buffer, socket: HL7Socket];
+    /** An MLLP frame was written. */
     write: [buffer: Buffer, socket: HL7Socket];
+    /** A connection worked around a problem. See {@link HL7Socket.Warning}. */
     warning: [warning: HL7Socket.Warning, socket: HL7Socket];
   }
 
+  /** The options of `createServer()` and `createTlsServer()`. */
   export interface Options {
-    /** MSH-3 of the acknowledgments the server sends (HD: `APP^1.2.3^ISO`); default the received MSH-5 */
+    /**
+     * MSH-3 (sending application) of every acknowledgment the server sends,
+     * as an HD string (`APP^1.2.3^ISO`): accept acknowledgments,
+     * `res.message`, NAKs and any message of type `ACK` sent with
+     * `req.send()`. Without it, MSH-3 is the received message's MSH-5. Not
+     * applied to the NAK the socket sends for a frame it cannot parse.
+     */
     applicationName?: string;
-    /** MSH-4 of the acknowledgments the server sends; default the received MSH-6 */
+    /**
+     * MSH-4 (sending facility) of the acknowledgments the server sends, as
+     * `applicationName` is MSH-3. Without it, MSH-4 is the received
+     * message's MSH-6.
+     */
     facilityName?: string;
+    /**
+     * The largest frame, in bytes, a connection accepts. A larger frame is
+     * dropped, not parsed or routed, and that connection is closed with an
+     * `error` ("Max buffer size exceeded"). Default: no limit.
+     */
     maxBufferPerSocket?: number;
+    /**
+     * Milliseconds the handlers get for a message. When they have not
+     * finished by then and the message is not answered, it is answered with
+     * `AE` (an `HL7ExchangeError` "Response timeout"). A handler that already
+     * answered is not interrupted. This is not a timeout for
+     * `sendMessageWaitAck()` on the server's sockets. Default `30000`.
+     */
     responseTimeout?: number;
+    /**
+     * Parse received messages and batches in strict mode (the `strict`
+     * option of `HL7Message.parse()`). Default `false`.
+     */
     parseStrict?: boolean;
-    /** See HL7Socket.Options.defaultCharset */
+    /**
+     * The character set used when MSH-18 is empty on a received message, or
+     * names one this library does not know: an HL7 table 0211 value or an
+     * iconv-lite encoding name. Default: UTF-8, which reads ASCII as well.
+     */
     defaultCharset?: string;
     /**
-     * Validate received messages against their version's dictionary
-     * (HL7Message.validate()): one that fails is answered with a NAK listing
-     * its errors and is not passed to the handlers. Default false.
+     * Validate each received message against its version's dictionary
+     * (`HL7Message.validate()`). A message with errors of severity `E` is
+     * answered with a NAK listing them (one ERR each) and is not passed to the
+     * handlers. An options object chooses the checks (`structure`, `fields`,
+     * `tables`). Default `false`.
      */
     validate?: boolean | HL7ValidateOptions;
     /**
-     * When the accept acknowledgment MSH-15 asks for is sent: 'receipt'
-     * (default), or 'processed' - after the handlers, CA when they succeed,
-     * CE when they fail or time out. See HL7AcceptAcknowledgment.
+     * When the accept acknowledgment MSH-15 asks for is sent: `'receipt'`
+     * (default), before the handlers run; or `'processed'`, after them: `CA`
+     * when they succeed, `CE` (`CR` for a rejection) when one throws, fails
+     * the response or times out. See {@link HL7AcceptAcknowledgment}.
      */
     acceptAcknowledgment?: HL7AcceptAcknowledgment;
-    /** Which acknowledgments a received batch is answered with; default 'all' */
+    /**
+     * What the reply to a received batch carries: `'all'` (default),
+     * `'errors'` or `'none'`. See {@link HL7BatchAcknowledgment}.
+     */
     batchAcknowledgment?: HL7BatchAcknowledgment;
   }
 }

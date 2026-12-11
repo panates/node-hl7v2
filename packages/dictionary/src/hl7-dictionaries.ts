@@ -13,7 +13,7 @@ import type {
 } from './types.js';
 import { HL7Version } from './version.enum.js';
 
-/**
+/*
  * Every version is complete, as the source defines it, and is built the first
  * time it is used. A definition identical in several versions is one frozen
  * object shared by all of them: changing one version goes through
@@ -149,7 +149,25 @@ function tables(): Record<number, HL7TableDefinition> {
   return tableCache;
 }
 
-/** Builds a version's dictionary from the generated data */
+/**
+ * Builds a new dictionary for a version from the package's generated data.
+ * Each call returns a new dictionary object, with its own `segments`, `types`,
+ * `messages` and `tables` records; the definitions in them are the same frozen,
+ * shared objects `dictionaries` uses. Use it for a dictionary to change in
+ * place without affecting `dictionaries`.
+ *
+ * @param version - The version to build
+ * @returns A new dictionary
+ * @throws Error `No HL7 dictionary for version <version>` for a version with
+ *   no data, such as `'2.0'`
+ *
+ * @example
+ * ```ts
+ * const own = buildDictionary(HL7Version.v2_5);
+ * own.overwriteTypes({ ST: { desc: 'String Data Type' } });
+ * // dictionaries['2.5'].types.ST.desc is still 'String Data'
+ * ```
+ */
 export function buildDictionary(version: HL7Version): HL7Dictionary {
   const entry = data.versions[version];
   if (!entry) throw new Error(`No HL7 dictionary for version ${version}`);
@@ -164,8 +182,36 @@ export function buildDictionary(version: HL7Version): HL7Dictionary {
 }
 
 /**
- * Each version's dictionary, built on first access. Assigning one replaces it
- * for every message parsed afterwards.
+ * Each version's dictionary, keyed by version string (`'2.1'` to `'2.9'`). A
+ * version is built the first time its key is read; the other versions cost
+ * nothing until then. The `hl7v2` package reads its definitions from this
+ * object, using `findNearestHL7Version()` to pick the key for a message's
+ * version.
+ *
+ * - Every version is complete, as HL7's own v2 XML schemas define it. A field
+ *   the version withdrew is absent; the fields after it keep their numbers.
+ * - A definition identical in several versions is one object, shared by all of
+ *   them and frozen. Assigning to it throws in strict mode code. Change a
+ *   dictionary through `HL7Dictionary.extend()` or its `overwrite*()` methods,
+ *   which copy what they change.
+ * - Assigning a key replaces that version's dictionary for every message
+ *   parsed afterwards.
+ *
+ * To use a different dictionary for some messages only, pass a map to
+ * `hl7v2` instead: `HL7Message.parse(text, { dictionaries: { '2.5': site } })`
+ * or `new HL7Message(version, { '2.5': site })`.
+ *
+ * @example
+ * ```ts
+ * const dict = dictionaries[HL7Version.v2_5];
+ * dict.segments.PID.fields[5];
+ * // { type: 'XPN', desc: 'Patient Name', opt: 'R', rep: 'infinite', len: 250, item: 108 }
+ *
+ * // A site's own 2.5: every 2.5 message parsed from now on uses it
+ * dictionaries[HL7Version.v2_5] = dict.extend({
+ *   tables: { 1: { values: { X: 'Non-binary' } } },
+ * });
+ * ```
  */
 export const dictionaries = {} as Record<HL7Version, HL7Dictionary>;
 for (const version of Object.keys(data.versions) as HL7Version[]) {
@@ -206,9 +252,24 @@ function compareVersions(a: string, b: string): number {
 }
 
 /**
- * The newest version with a dictionary that is not newer than the given one:
- * a message of version 2.5.2 is read with 2.5.1's definitions.
- * Versions older than every dictionary get the oldest.
+ * The newest version in `dictionaries` that is not newer than the given one: a
+ * message of version 2.5.2 is read with 2.5.1's definitions.
+ *
+ * Versions are compared part by part (`2.5 < 2.5.1 < 2.10`), using each part's
+ * leading digits, so a version read from a message may carry trailing debris.
+ * A version older than every dictionary gets the oldest (`'2.1'`); one newer
+ * than every dictionary gets the newest (`'2.9'`). The candidates are the keys
+ * of `dictionaries`, so a key added there is a candidate too.
+ *
+ * @param version - The version to match
+ * @returns The version of the dictionary to use
+ *
+ * @example
+ * ```ts
+ * findNearestHL7Version('2.5.2' as HL7Version); // '2.5.1'
+ * findNearestHL7Version('2.0' as HL7Version); // '2.1'
+ * findNearestHL7Version('2.10' as HL7Version); // '2.9'
+ * ```
  */
 export function findNearestHL7Version(version: HL7Version): HL7Version {
   const versions = (Object.keys(dictionaries) as HL7Version[]).sort(

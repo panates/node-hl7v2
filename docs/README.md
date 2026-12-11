@@ -40,9 +40,9 @@ Definitions (`hl7v2-dictionary`)
 
 Reference
 
-- [hl7v2 API](api/hl7v2.md)
-- [hl7v2-net API](api/net.md)
-- [hl7v2-dictionary API](api/dictionary.md)
+- [hl7v2 API](api/hl7v2/README.md)
+- [hl7v2-net API](api/hl7v2-net/README.md)
+- [hl7v2-dictionary API](api/hl7v2-dictionary/README.md)
 
 ## Examples
 

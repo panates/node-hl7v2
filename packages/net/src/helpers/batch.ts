@@ -19,13 +19,23 @@ import { uid } from 'uid';
  */
 
 /**
- * Which acknowledgments a reply batch carries - the standard's options:
- * 'all' every message's, 'errors' only those of messages not accepted
- * (an empty batch when all were), 'none' no reply batch at all.
+ * Which acknowledgments a reply batch carries. These are the standard's
+ * options:
+ *
+ * - `'all'`: every message's acknowledgment (the default of the server and
+ *   the client).
+ * - `'errors'`: only those of messages not accepted (any MSA-1 other than
+ *   `AA` and `CA`); a batch with no messages when all were accepted.
+ * - `'none'`: no reply batch at all.
  */
 export type HL7BatchAcknowledgment = 'all' | 'errors' | 'none';
 
-/** Whether a received block is a batch: it starts with FHS or BHS */
+/**
+ * Whether a received block is a batch: it starts with `FHS` or `BHS`, after
+ * a UTF-8 byte order mark, NUL bytes (UTF-16) or leading non-word characters.
+ *
+ * @param data - The content of one MLLP block.
+ */
 export function isBatchData(data: Buffer): boolean {
   let at = 0;
   /* After a byte order mark: UTF-8's, or a UTF-16 one */
@@ -39,14 +49,22 @@ export function isBatchData(data: Buffer): boolean {
 }
 
 /**
- * Where the acknowledgments of one message in a batch go instead of the
- * socket: kept for the reply batch. A response watching for its message
- * being answered is told, as the socket's 'send' event tells it.
+ * Where the answers to the messages of one received batch go instead of the
+ * socket: they are kept for the reply batch (`req.batch`). A response that
+ * watches for its request being answered is told, as the socket's `send`
+ * event tells it.
  */
 export class HL7BatchReplies {
+  /** The answers gathered so far. */
   readonly messages: HL7Message[] = [];
+  /** Called with each message sent into this object. */
   readonly listeners = new Set<(message: HL7Message) => void>();
 
+  /**
+   * Adds a message to `messages` and calls the listeners.
+   *
+   * @param message - The answer.
+   */
   send(message: HL7Message) {
     this.messages.push(message);
     for (const listener of this.listeners) listener(message);
@@ -82,9 +100,17 @@ function answerHeader(
 }
 
 /**
- * The reply to a received batch file: the same shape - an FHS when it had
- * one, a BHS for each batch that had one - with the acknowledgments each
- * batch's messages got, as the policy keeps them
+ * Builds the reply to a received batch file, in the same shape: an FHS (and
+ * FTS) when it had one, a BHS (and BTS) for each batch that had one. Each
+ * reply header has the sending and receiving application and facility
+ * swapped (fields 3/4 and 5/6), the current time in field 7, a new control ID
+ * in field 11, and the received control ID in field 12 (FHS-12, BHS-12).
+ *
+ * @param received - The batch file received.
+ * @param replies - `replies[i]` holds the acknowledgments of batch `i`.
+ * @param policy - Which acknowledgments to keep: `'errors'` keeps those that
+ * are not `AA` or `CA`; any other value keeps all.
+ * @returns The reply batch file.
  */
 export function replyBatchFile(
   received: HL7BatchFile,
@@ -123,7 +149,11 @@ export function replyBatchFile(
 
 /**
  * Whether a received batch file answers one sent: its FHS-12 is the sent
- * FHS-11, or - without a file header - its first BHS-12 the sent first BHS-11
+ * FHS-11. When the sent file has no FHS-11 or the reply has no FHS, its first
+ * BHS-12 must be the sent first BHS-11.
+ *
+ * @param reply - The batch file received.
+ * @param sent - The batch file sent.
  */
 export function answersBatch(reply: HL7BatchFile, sent: HL7BatchFile): boolean {
   const sentFile = sent.header?.field(FHSSegment.FileControlID).getValue();
@@ -144,7 +174,13 @@ export function answersBatch(reply: HL7BatchFile, sent: HL7BatchFile): boolean {
   );
 }
 
-/** Control IDs for a file and its batches that have none, to be answered by */
+/**
+ * Gives the file header, and each batch header, that has no control ID
+ * (field 11) a random one, so a reply can refer to it.
+ * `HL7Socket.sendBatch()` and `sendBatchWaitAck()` call it.
+ *
+ * @param file - The batch file to send. It is changed in place.
+ */
 export function identifyBatchFile(file: HL7BatchFile) {
   const id = (segment: HL7Segment | undefined) => {
     const field = segment?.field(11);
