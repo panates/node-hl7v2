@@ -11,6 +11,7 @@ import { type HL7Segment, isHeaderSegment } from './hl7-segment.js';
 import { hl7UnEscape } from './utils/hl7-escape.js';
 import { hasPlaceholder } from './utils/hl7-structure.js';
 
+/** Options of `HL7Message.validate()` and `validateMessage()`: which checks to run. */
 export interface HL7ValidateOptions {
   /**
    * Check the order of segments and groups, and that the required ones are
@@ -23,28 +24,39 @@ export interface HL7ValidateOptions {
    */
   fields?: boolean;
   /**
-   * Check coded values against their HL7 table: an ID field's - an HL7
-   * table's - not an IS field's, whose table is the site's own. Default false:
-   * the tables are one set for every version, so a code a version added
-   * later is unknown to an earlier one.
+   * Check coded values of `ID` fields against their HL7 table. `IS` fields,
+   * whose tables are the site's own, are not checked. Default false: the
+   * tables are one set for every version, so a code a version added later is
+   * unknown to an earlier one.
    */
   tables?: boolean;
 }
 
 /**
- * Checks a message against its version's dictionary and returns what it finds - HL7Errors carrying the HL7
- * error code (table 0357) and the location, ready for a NAK:
+ * Checks a message against its version's dictionary: what
+ * `HL7Message.validate()` does. It returns `HL7Error`s that carry the HL7
+ * error code (table 0357), severity `E` and the location, ready for a NAK:
  *
- * - 100 segment sequence error: a required segment or group missing, or a
- *   segment the structure has no place for (Z segments are let through);
+ * - 100 segment sequence error: a required segment or group is missing, or a
+ *   segment the structure has no place for. Z segments are let through.
  * - 101 required field missing: a field, or a component of a field that is
- *   there, the version marks required;
+ *   there, the version marks required.
  * - 102 data type error: a value its type cannot read, or more repetitions
- *   than the field allows;
- * - 104 value too long: longer than the field's maximum length.
+ *   than the field allows.
+ * - 103 table value not found, only with `tables: true`: a code of an `ID`
+ *   field that its HL7 table does not have.
+ * - 104 value too long: a repetition longer than the field's maximum length.
  *
- * The structure is matched as buildStructureTree matches it: in order,
- * greedily, without backtracking.
+ * Fields are checked first (unless `options.fields` is `false`), then the
+ * structure (unless `options.structure` is `false`). The structure is checked
+ * only when the dictionary has the message's `structureName`, and is matched
+ * as `HL7Message.buildStructureTree()` matches it: in order, greedily, without
+ * backtracking. MSH-1 and MSH-2 are not checked. OBX-5 is checked as the data
+ * type OBX-2 names.
+ *
+ * @param message - The message.
+ * @param options - Which checks to run.
+ * @returns The problems found; an empty array when there are none.
  */
 export function validateMessage(
   message: HL7Message<any>,

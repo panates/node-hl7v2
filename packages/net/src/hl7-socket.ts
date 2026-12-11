@@ -24,28 +24,58 @@ import {
 } from './helpers/batch.js';
 import { FrameStream } from './helpers/frame-stream.js';
 
+/**
+ * One MLLP connection. It wraps a `net.Socket` or `tls.TLSSocket`, splits the
+ * incoming bytes into frames (VT, the content, then FS and CR), parses each
+ * frame as a message or a batch, and sends messages and batches. The server
+ * creates one for each connection (`req.socket`, the `connection` event), and
+ * the client one for its connection. It does not route or acknowledge
+ * messages itself: the server and the client do that on its `message` and
+ * `batch` events.
+ *
+ * When a received frame cannot be parsed, the socket emits `error` and, when
+ * the frame's MSH can be read, answers it with a NAK (`ACK^<event>`). A frame
+ * whose MSH cannot be read, or a batch that cannot be parsed, gets no answer.
+ * A socket that is idle past a timeout set on the underlying socket
+ * (`socket.setTimeout()`) is destroyed.
+ */
 export class HL7Socket extends AsyncEventEmitter<HL7Socket.Events> {
+  /** The wrapped socket. */
   declare protected _socket: Socket;
+  /** The waits of `sendMessageWaitAck()`: each returns `true` for its response. */
   protected _messageHooks = new Set<(resp: HL7Message) => boolean>();
+  /** The waits of `sendBatchWaitAck()`: each returns `true` for its reply. */
   protected _batchHooks = new Set<(reply: HL7BatchFile) => boolean>();
-  /** Received messages that answered one of ours (see sendMessageWaitAck) */
+  /** Received messages that answered one of ours (see `sendMessageWaitAck()`). */
   protected _responses = new WeakSet<HL7Message>();
+  /** Splits the incoming bytes into MLLP frames. */
   protected _frameStream: FrameStream;
+  /** The waits in flight, for `close()` to wait for. */
   protected _waitPromises = new Set<Promise<any>>();
   /**
-   * The rejections of the waits in flight (sendMessageWaitAck,
-   * sendBatchWaitAck), called on a socket error or close. One listener per
-   * socket event tells them all, so many waits do not pile up listeners on
-   * the TCP socket (and Node's MaxListenersExceededWarning).
+   * The rejections of the waits in flight (`sendMessageWaitAck()`,
+   * `sendBatchWaitAck()`), called on a socket error or close.
    */
+  // One listener per socket event tells them all, so many waits do not pile
+  // up listeners on the TCP socket (and Node's MaxListenersExceededWarning).
   protected _waitAborts = new Set<(error: Error) => void>();
+  /** The options given to the constructor. */
   protected _options: HL7Socket.Options;
-  responseTimeout?: number;
   /**
-   * User defined property
+   * Milliseconds `sendMessageWaitAck()` and `sendBatchWaitAck()` wait for an
+   * answer; `undefined` for no limit. A socket created by `HL7Server` has
+   * none.
    */
+  responseTimeout?: number;
+  /** Free for the application's own data. */
   protected user?: any;
 
+  /**
+   * Wraps a socket of your own.
+   *
+   * @param socket - The connected `net.Socket` or `tls.TLSSocket`.
+   * @param options - The socket's options.
+   */
   constructor(socket: Socket, options: HL7Socket.Options) {
     super();
     this._options = options;
@@ -59,7 +89,7 @@ export class HL7Socket extends AsyncEventEmitter<HL7Socket.Events> {
       this.emit('data', data);
       this._onData(data);
     });
-    /**
+    /*
      * A framing error (such as "Max buffer size exceeded") leaves the stream
      * unable to find the next frame, so the connection is closed.
      * Unhandled, it stopped the stream and left the socket open
@@ -73,67 +103,97 @@ export class HL7Socket extends AsyncEventEmitter<HL7Socket.Events> {
     this._bindSocket(socket);
   }
 
+  /** The wrapped socket. */
   get socket(): Socket {
     return this._socket;
   }
 
+  /** Whether the socket is open (not `closed`). */
   get connected(): boolean {
     return !this.socket.closed;
   }
 
+  /** Whether the socket is closed. */
   get closed(): boolean {
     return this.socket.closed;
   }
 
+  /** The `readyState` of the socket, or `'closed'`. */
   get readyState() {
     return this.socket?.readyState || 'closed';
   }
 
+  /** The largest frame, in bytes, the socket accepts; `0` for no limit. See `setMaxBufferSize()`. */
   get maxBufferSize(): number {
     return this._frameStream.maxBufferSize || 0;
   }
 
+  /** The local address of the socket. */
   get localAddress() {
     return this.socket?.localAddress;
   }
 
+  /** The local port of the socket. */
   get localPort() {
     return this.socket?.localPort;
   }
 
+  /** The local address family of the socket. */
   get localFamily() {
     return this.socket?.localFamily;
   }
 
+  /**
+   * The remote address of the socket. An IPv4-mapped IPv6 address
+   * (`::ffff:10.0.0.1`) is given without its prefix.
+   */
   get remoteAddress() {
     const addr = this.socket?.remoteAddress;
     return addr?.startsWith('::ffff:') ? addr.slice(7) : addr;
   }
 
+  /** The remote port of the socket. */
   get remotePort() {
     return this.socket?.remotePort;
   }
 
+  /** The remote address family of the socket. */
   get remoteFamily() {
     return this.socket?.remoteFamily;
   }
 
+  /** Whether the socket is open and writable. */
   get writable() {
     return this.connected && this.socket?.writable;
   }
 
+  /**
+   * The local address of the socket.
+   *
+   * @returns As `net.Socket.address()`, or `{}` without one.
+   */
   address() {
     return this.socket?.address() || {};
   }
 
+  /**
+   * Stops reading and destroys the socket. With `waitRunningHandlers`, it
+   * first waits up to that long for the `sendMessageWaitAck()` and
+   * `sendBatchWaitAck()` calls in progress.
+   *
+   * @param waitRunningHandlers - Milliseconds to wait for the calls in
+   * progress. Without it, it does not wait.
+   * @returns Resolves on the socket's `close` event, or at once when it is
+   * closed already.
+   */
   async close(waitRunningHandlers?: number): Promise<void> {
     if (this.closed) return;
-    /** Stop receiving data */
+    // Stop receiving data
     this.socket!.unpipe(this._frameStream);
-    /** Wait for running handlers to finish */
+    // Wait for running handlers to finish
     if (waitRunningHandlers && this._waitPromises.size > 0) {
       await new Promise<void>(resolve => {
-        /** Timeout timer will resolve this promise to stop waiting */
+        // Timeout timer will resolve this promise to stop waiting
         const timer = setTimeout(() => {
           resolve();
         }, waitRunningHandlers).unref();
@@ -149,11 +209,32 @@ export class HL7Socket extends AsyncEventEmitter<HL7Socket.Events> {
     });
   }
 
+  /**
+   * Writes a message in one MLLP block. An empty MSH-18 is set to
+   * `UNICODE UTF-8` first, when the version's MSH has field 18 (2.3 and
+   * later); the message object is changed. A non-empty MSH-18 is kept. The
+   * message is encoded in its MSH-18 character set, or in `defaultCharset`
+   * when MSH-18 names an unknown one (with a `warning` event). Emits `send`
+   * and `write`.
+   *
+   * Inside a handler, answer a request with `req.send()` rather than this
+   * method: for a message that came in a batch, `req.send()` puts the answer
+   * into the reply batch, while this method sends it on its own.
+   *
+   * @param message - The message to send.
+   * @throws Error when the socket is not connected or not writable. The
+   * error is emitted as `error` too.
+   *
+   * @example
+   * ```ts
+   * server.on('connection', socket => socket.sendMessage(welcome));
+   * ```
+   */
   sendMessage(message: HL7Message) {
     try {
       if (!this.connected) throw new Error('Socket is not connected');
       if (!this.socket.writable) throw new Error('Socket is not writable');
-      /** Fill MSH-18 only when every repetition is empty - never rewrite what the message carries */
+      // Fill MSH-18 only when every repetition is empty - never rewrite what the message carries
       if (
         !message.charset &&
         message.header.definition.fields[MSHSegment.CharacterSet]
@@ -181,10 +262,16 @@ export class HL7Socket extends AsyncEventEmitter<HL7Socket.Events> {
   }
 
   /**
-   * Sends a batch file, or a batch, in one MLLP block - FHS ... FTS, or
-   * BHS ... BTS - encoded in its first message's character set. A file or
-   * batch header without a control ID (FHS-11, BHS-11) is given one, for the
-   * reply to refer to.
+   * Writes a batch file (FHS to FTS) or a batch (BHS to BTS) in one MLLP
+   * block, encoded in its first message's character set. A file or batch
+   * header without a control ID (FHS-11, BHS-11) is given one, for the reply
+   * to refer to. Emits `sendBatch` and `write`.
+   *
+   * @param batch - The batch file or batch to send.
+   * @returns The file sent. An `HL7Batch` is wrapped in an `HL7BatchFile`
+   * without a file header.
+   * @throws Error when the socket is not connected or not writable. The
+   * error is emitted as `error` too.
    */
   sendBatch(batch: HL7BatchFile | HL7Batch): HL7BatchFile {
     const file = asFile(batch);
@@ -211,9 +298,15 @@ export class HL7Socket extends AsyncEventEmitter<HL7Socket.Events> {
   }
 
   /**
-   * Sends a batch file or batch and waits for the reply batch: the first
-   * received batch referring to it (FHS-12, or the first BHS-12, the sent
-   * FHS-11 / BHS-11). Rejects on response timeout, socket error or close.
+   * Sends a batch file or batch, as `sendBatch()` does, and waits for the
+   * reply batch: the first received batch that refers to it (see
+   * `answersBatch()`). The reply is not emitted as a `batch` event.
+   *
+   * @param batch - The batch file or batch to send.
+   * @returns The reply batch file.
+   * @throws Error `"Response timeout"` after `responseTimeout` milliseconds,
+   * when it is set; `"Socket closed before response"`, or the socket's error,
+   * when the socket closes or fails first. The promise rejects with it.
    */
   async sendBatchWaitAck(
     batch: HL7BatchFile | HL7Batch,
@@ -262,8 +355,30 @@ export class HL7Socket extends AsyncEventEmitter<HL7Socket.Events> {
 
   /**
    * Sends a message and waits for its response: the first received message
-   * whose MSA-2 is this message's control ID, whatever its type - an ACK, or an
-   * application response such as ADR^A19 for QRY^A19. Rejects on response timeout, socket error or close.
+   * whose MSA-2 is this message's control ID (MSH-10), whatever its type: an
+   * `ACK`, or an application response such as `ADR^A19` for a `QRY^A19`.
+   * The response is reported as a `message` event too, and `isResponse()`
+   * returns `true` for it.
+   *
+   * In enhanced acknowledgment mode, `options.acknowledgment` chooses which
+   * acknowledgment resolves (see {@link HL7Socket.WaitAckOptions}).
+   *
+   * @param message - The message to send.
+   * @param options - Which acknowledgment to wait for.
+   * @returns The response.
+   * @throws Error at once when MSH-15 and MSH-16 are both `NE`, since no
+   * acknowledgment will come.
+   * @throws Error `"Response timeout"` after `responseTimeout` milliseconds,
+   * when it is set; `"Socket closed before response"`, or the socket's error,
+   * when the socket closes or fails first. The promise rejects with it.
+   *
+   * @example
+   * ```ts
+   * server.on('connection', async socket => {
+   *   socket.responseTimeout = 5000;
+   *   const ack = await socket.sendMessageWaitAck(query);
+   * });
+   * ```
    */
   async sendMessageWaitAck(
     message: HL7Message,
@@ -320,7 +435,7 @@ export class HL7Socket extends AsyncEventEmitter<HL7Socket.Events> {
         this._waitAborts.delete(onError);
       };
 
-      /** Listening before sending, so no response can arrive unseen */
+      // Listening before sending, so no response can arrive unseen
       this._messageHooks.add(messageHook);
       this._waitAborts.add(onError);
       if (responseTimeout) {
@@ -344,27 +459,52 @@ export class HL7Socket extends AsyncEventEmitter<HL7Socket.Events> {
   }
 
   /**
-   * Whether a received message was the response to one sent with
-   * sendMessageWaitAck. A response is not routed to handlers and not acknowledged.
+   * Whether a received message was the response awaited by a
+   * `sendMessageWaitAck()` call on this socket. The server and the client do
+   * not route or acknowledge such a message.
+   *
+   * @param message - A received message.
+   *
+   * @example
+   * ```ts
+   * socket.on('message', message => {
+   *   if (!socket.isResponse(message)) console.log('Unsolicited', message.messageType);
+   * });
+   * ```
    */
   isResponse(message: HL7Message): boolean {
     return this._responses.has(message);
   }
 
+  /**
+   * Turns TCP keep-alive on or off, as `net.Socket.setKeepAlive()`, and
+   * stores the values in the options.
+   *
+   * @param enable - Whether to turn keep-alive on.
+   * @param initialDelay - The delay, in milliseconds, before the first probe.
+   */
   setKeepAlive(enable?: boolean, initialDelay?: number) {
     this._options.keepAlive = enable;
     this._options.keepAliveInitialDelay = initialDelay;
     this.socket.setKeepAlive(enable, initialDelay);
   }
 
+  /**
+   * Sets the largest frame, in bytes, the socket accepts.
+   *
+   * @param value - The size in bytes; `0` for no limit.
+   */
   setMaxBufferSize(value: number) {
     this._frameStream.maxBufferSize = value;
   }
 
   /**
-   * Reports an MSH-18 value naming a character set this library does not
-   * know - the message is still read and sent, with the default character
-   * set
+   * Emits a `warning` when MSH-18 names a character set this library does
+   * not know. The message is still read and sent, with the default character
+   * set.
+   *
+   * @param message - The message received or about to be sent.
+   * @param direction - Whether the message is received or sent.
    */
   protected _warnUnknownCharset(
     message: HL7Message,
@@ -388,6 +528,13 @@ export class HL7Socket extends AsyncEventEmitter<HL7Socket.Events> {
     });
   }
 
+  /**
+   * Parses a received frame as a message or a batch, and emits it. A
+   * message that cannot be parsed is answered with a NAK when its MSH can be
+   * read.
+   *
+   * @param data - The content of one MLLP frame.
+   */
   protected _onData(data: Buffer) {
     if (isBatchData(data)) {
       this._onBatchData(data);
@@ -410,7 +557,7 @@ export class HL7Socket extends AsyncEventEmitter<HL7Socket.Events> {
     } catch (err: any) {
       this.emit('error', err);
       if (!this.connected) return;
-      /** A frame whose header cannot be read gets no NAK - there is nothing to address it to */
+      // A frame whose header cannot be read gets no NAK - there is nothing to address it to
       let raw: ReturnType<typeof HL7Message.parseRaw>;
       try {
         raw = HL7Message.parseRaw(data);
@@ -425,7 +572,12 @@ export class HL7Socket extends AsyncEventEmitter<HL7Socket.Events> {
     }
   }
 
-  /** A received batch: the reply to one of ours, or one to answer */
+  /**
+   * Parses a received batch: the reply to one of ours, or one to answer,
+   * which is emitted as `batch`.
+   *
+   * @param data - The content of one MLLP frame.
+   */
   protected _onBatchData(data: Buffer) {
     let file: HL7BatchFile;
     try {
@@ -447,6 +599,12 @@ export class HL7Socket extends AsyncEventEmitter<HL7Socket.Events> {
     this.emit('batch', file);
   }
 
+  /**
+   * Wraps another socket in place of the current one: the client calls it
+   * when it reconnects.
+   *
+   * @param socket - The new socket.
+   */
   _bindSocket(socket: Socket) {
     if (socket === this._socket) return;
     this._unBindSocket();
@@ -470,7 +628,7 @@ export class HL7Socket extends AsyncEventEmitter<HL7Socket.Events> {
     };
 
     socket.on('connect', hl7EventListeners.onConnect);
-    /**
+    /*
      * A TLS client is ready once the handshake is done and the server
      * verified - before it, a certificate the client refuses would only
      * surface as an error after a message was sent
@@ -485,10 +643,16 @@ export class HL7Socket extends AsyncEventEmitter<HL7Socket.Events> {
     socket.pipe(this._frameStream);
   }
 
+  /**
+   * Rejects every wait in flight.
+   *
+   * @param error - The error to reject them with.
+   */
   protected _abortWaits(error: Error) {
     for (const abort of [...this._waitAborts]) abort(error);
   }
 
+  /** Stops listening to the current socket. */
   protected _unBindSocket() {
     if (!this.socket) return;
     this.socket.unpipe(this._frameStream);
@@ -508,55 +672,104 @@ export class HL7Socket extends AsyncEventEmitter<HL7Socket.Events> {
 }
 
 export namespace HL7Socket {
+  /** The events of an `HL7Socket`, with their arguments. */
   export interface Events {
+    /** The socket connected. */
     connect: [];
+    /** The socket is ready: `ready` for a TCP socket, `secureConnect` for a TLS socket. */
     ready: [];
+    /** The socket closed. */
     close: [];
+    /**
+     * A socket error (`ECONNRESET` reads "Connection reset by peer"), a
+     * framing error, a parse error or a send error.
+     */
     error: [error: Error];
+    /** The socket's DNS lookup. */
     lookup: [
       err: Error | null,
       address: string,
       family: number | null,
       host: string,
     ];
+    /** A message was received and parsed. */
     message: [message: HL7Message];
-    /** A batch received - not the reply to one sent with sendBatchWaitAck */
+    /** A batch was received that is not the reply awaited by `sendBatchWaitAck()`. */
     batch: [file: HL7BatchFile];
+    /** A message was written. */
     send: [message: HL7Message];
+    /** A batch was written. */
     sendBatch: [file: HL7BatchFile];
+    /** A complete frame was received, start and end bytes included. */
     data: [buffer: Buffer];
+    /** A frame was written. */
     write: [buffer: Buffer];
+    /** The socket worked around a problem. See {@link HL7Socket.Warning}. */
     warning: [warning: Warning];
   }
 
-  /** Something the socket worked around rather than failed on */
+  /**
+   * The argument of the `warning` event: something the socket worked around
+   * rather than failed on. A message whose MSH-18 names a character set this
+   * library does not know (`ANSI`, for one) is still received and sent,
+   * decoded or encoded with the default character set.
+   *
+   * @example
+   * ```ts
+   * server.on('warning', (warning, socket) => console.warn(warning.message));
+   * ```
+   */
   export interface Warning {
+    /** What was worked around. */
     code: 'UNKNOWN_CHARSET';
+    /**
+     * A description, such as
+     * `Unknown character set "ANSI" in MSH-18 of a message to receive; decoded as utf-8`.
+     */
     message: string;
-    /** The MSH-18 value */
+    /** The MSH-18 value. */
     charset: string;
-    /** The encoding used instead */
+    /** The encoding used instead. */
     encoding: string;
+    /** Whether the message was received or sent. */
     direction: 'receive' | 'send';
+    /** The message. */
     hl7Message: HL7Message;
   }
 
+  /** The options of `sendMessageWaitAck()`. */
   export interface WaitAckOptions {
     /**
-     * In enhanced mode (MSH-15/16 valued), which acknowledgment resolves:
-     * the accept one (CA/CE/CR) or the application one (AA/AE/AR; a CE or CR
-     * resolves it too, as no application acknowledgment follows them).
-     * Default: the accept one when MSH-15 asks for it, otherwise the
-     * application one.
+     * In enhanced mode (MSH-15 or MSH-16 valued), which acknowledgment
+     * resolves `sendMessageWaitAck()`:
+     *
+     * - `'accept'`: the accept acknowledgment (`CA`, `CE`, `CR`).
+     * - `'application'`: the application acknowledgment (`AA`, `AE`, `AR`).
+     *   A `CA` before it is passed over; a `CE` or `CR` resolves it, since
+     *   no application acknowledgment follows them.
+     *
+     * Default: `'accept'` when MSH-15 asks for it (valued and not `NE`),
+     * otherwise `'application'`.
      */
     acknowledgment?: 'accept' | 'application';
   }
 
+  /** The options of an `HL7Socket`. */
   export interface Options {
+    /** The initial `responseTimeout`, in milliseconds. */
     responseTimeout?: number;
+    /** Stored by `setKeepAlive()`. The constructor does not apply it. */
     keepAlive?: boolean | undefined;
+    /** Stored by `setKeepAlive()`. */
     keepAliveInitialDelay?: number | undefined;
+    /**
+     * The largest frame, in bytes. A larger frame is dropped (not parsed),
+     * the stream stops framing, since it cannot find the next frame after
+     * it, and the socket emits `error` ("Max buffer size exceeded") and is
+     * destroyed.
+     */
     maxBufferSize?: number;
+    /** Parse received messages and batches in strict mode. */
     parseStrict?: boolean;
     /**
      * The character set used when MSH-18 is empty on a received message, or
@@ -567,7 +780,7 @@ export namespace HL7Socket {
   }
 }
 
-/** A batch as a file with no file header */
+/* A batch as a file with no file header */
 function asFile(batch: HL7BatchFile | HL7Batch): HL7BatchFile {
   if (batch instanceof HL7BatchFile) return batch;
   const file = new HL7BatchFile();

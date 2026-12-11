@@ -24,19 +24,27 @@ import type { HL7Socket } from '../hl7-socket.js';
  *   Empty, it is sent, as in original mode.
  */
 
+/**
+ * An MSH-15 or MSH-16 value: `AL` (always), `NE` (never), `ER` (on error or
+ * reject only), `SU` (on success only), or `''` when the field is empty.
+ */
 export type HL7AckCondition = 'AL' | 'NE' | 'ER' | 'SU' | '';
 
 /**
- * When the accept acknowledgment (MSH-15) is sent:
- * - 'receipt': on receipt, before the handlers run - the default.
- * - 'processed': once the handlers finish: CA when they succeed, CE (CR for
- *   a rejection) when one throws, fails the response or times out. For a
- *   receiver whose handlers are what commits the message, so that CA means
- *   it is stored.
+ * When the accept acknowledgment MSH-15 asks for is sent. This is the
+ * `acceptAcknowledgment` option of `HL7Server` and `Hl7Client`:
+ *
+ * - `'receipt'` (default): on receipt, before the handlers run.
+ * - `'processed'`: once the handlers finish: `CA` when they succeed, `CE`
+ *   (`CR` for a rejection) when one throws, calls `res.failed()` or times
+ *   out. Use it when the handlers are what stores the message, so that `CA`
+ *   means it is stored. See `HL7Request.sendAccept()`.
  */
 export type HL7AcceptAcknowledgment = 'receipt' | 'processed';
 
+/** The acknowledgment mode of a message, as `ackModeOf()` reads it. */
 export interface HL7AckMode {
+  /** Whether MSH-15 or MSH-16 is valued (enhanced mode). */
   enhanced: boolean;
   /** MSH-15 */
   accept: HL7AckCondition;
@@ -44,6 +52,17 @@ export interface HL7AckMode {
   application: HL7AckCondition;
 }
 
+/**
+ * Reads MSH-15 and MSH-16 of a message, trimmed and upper-cased.
+ *
+ * @param message - The message to read.
+ * @returns The acknowledgment mode.
+ *
+ * @example
+ * ```ts
+ * ackModeOf(msg); // { enhanced: true, accept: 'AL', application: 'ER' }
+ * ```
+ */
 export function ackModeOf(message: HL7Message): HL7AckMode {
   const read = (pos: number) =>
     String(message.header.field(pos).getValue() ?? '')
@@ -54,7 +73,21 @@ export function ackModeOf(message: HL7Message): HL7AckMode {
   return { enhanced: !!(accept || application), accept, application };
 }
 
-/** Whether an acknowledgment with this MSA-1 code is to be sent */
+/**
+ * Whether an acknowledgment with MSA-1 `code` is to be sent under
+ * `condition`: `NE` never; `ER` only for a code other than `AA` and `CA`;
+ * `SU` only for `AA` or `CA`; `AL` or empty always.
+ *
+ * @param condition - The MSH-15 or MSH-16 value.
+ * @param code - The MSA-1 code of the acknowledgment.
+ * @returns Whether to send it.
+ *
+ * @example
+ * ```ts
+ * ackWanted('ER', 'AA'); // false
+ * ackWanted('ER', 'AE'); // true
+ * ```
+ */
 export function ackWanted(condition: HL7AckCondition, code: string): boolean {
   const success = code === 'AA' || code === 'CA';
   switch (condition) {
@@ -69,7 +102,12 @@ export function ackWanted(condition: HL7AckCondition, code: string): boolean {
   }
 }
 
-/** The MSA-1 code of an acknowledgment */
+/**
+ * The MSA-1 code of an acknowledgment.
+ *
+ * @param message - The acknowledgment.
+ * @returns The code, or `''` when the message has none.
+ */
 export function ackCodeOf(message: HL7Message): string {
   return String(
     message
@@ -79,7 +117,13 @@ export function ackCodeOf(message: HL7Message): string {
   );
 }
 
-/** Whether an acknowledgment answers this message for the application (AA, AE, AR) */
+/**
+ * Whether `ack` answers `message` for the application: its MSA-1 is `AA`,
+ * `AE` or `AR`, and its MSA-2 is the message's control ID.
+ *
+ * @param ack - The acknowledgment.
+ * @param message - The message it may answer.
+ */
 export function acknowledges(ack: HL7Message, message: HL7Message): boolean {
   const controlId = message.controlId;
   const msa = ack.getSegment('MSA');
@@ -91,18 +135,30 @@ export function acknowledges(ack: HL7Message, message: HL7Message): boolean {
 }
 
 /**
- * Takes a received message in: validates it when asked, sends the accept
- * acknowledgment its MSH-15 asks for, and answers a message that is not
- * acceptable. Returns whether the message is to be processed (routed).
- * With `when` 'processed', the accept acknowledgment of a message to be
- * processed is left to the request (HL7Request.sendAccept()).
+ * Takes a received message in, before routing. `HL7Server` and `Hl7Client`
+ * call it for each message they route.
+ *
+ * 1. When `validate` is set, validates the message and keeps the errors of
+ *    severity `E`.
+ * 2. When MSH-15 is valued, sends the accept acknowledgment if MSH-15 wants
+ *    it: `CA`, or with errors a `CE` (or `CR`, see `HL7Message.createNak()`)
+ *    listing them. Returns `true` only when there are no errors. With `when`
+ *    set to `'processed'`, the `CA` is not sent: it is left to
+ *    `HL7Request.sendAccept()`.
+ * 3. Otherwise, with errors, sends a NAK (`AE`, or `AR`) listing them if
+ *    MSH-16 wants it, and returns `false`.
+ * 4. Otherwise returns `true`.
+ *
+ * @param message - The received message.
+ * @param socket - Where an acknowledgment goes: an `HL7Socket`, or a function
+ * that sends it. The function also gets the first error, for a message not
+ * accepted.
+ * @param validate - Validate the message: `true`, or the validation options.
+ * @param when - When the accept acknowledgment is sent. Default `'receipt'`.
+ * @returns Whether the message is to be processed (routed).
  */
 export function acceptMessage(
   message: HL7Message,
-  /**
-   * Where an acknowledgment goes: the socket, or a function sending it - with
-   * the first error, for a message not accepted
-   */
   socket: HL7Socket | ((ack: HL7Message, error?: Error) => void),
   validate: boolean | HL7ValidateOptions | undefined,
   when: HL7AcceptAcknowledgment = 'receipt',

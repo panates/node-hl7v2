@@ -31,15 +31,22 @@ export type HL7DataVersion = [
   messages: Record<string, number>,
 ];
 
+/** The generated data: definitions written once, referred to by index */
 export interface HL7Data {
+  /** Every distinct field definition */
   fields: HL7DataField[];
+  /** Every distinct segment definition */
   segments: HL7DataSegment[];
+  /** Every distinct data type definition */
   types: HL7DataType[];
+  /** Every distinct message structure definition */
   messages: HL7MessageDefinition[];
+  /** Each version's segments, types and messages by name, as indexes */
   versions: Record<string, HL7DataVersion>;
   /** Table number: `[description, { code: text }]` - one set for every version */
   tables: Record<string, [desc: string | null, values: Record<string, string>]>;
 }
 
+/** The dictionary data of every version */
 declare const data: HL7Data;
 export default data;

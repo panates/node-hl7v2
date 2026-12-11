@@ -54,9 +54,11 @@ import { hasPlaceholder } from './utils/hl7-structure.js';
 import { toDate } from './utils/to-date.js';
 
 /**
- * A segment as an object for a message of version V: the version's own
- * interface when V is a version with typed objects ('2.5'), otherwise the
- * one uniting every version
+ * A segment as an object for a message of version `V`, as
+ * `HL7Message.getSegmentObject()` returns it. It is the version's own
+ * interface when `V` is a typed version (`HL7TypedVersion`, 2.1 to 2.9), and
+ * otherwise the interface uniting every version (`HL7SegmentObjects[K]`, such
+ * as `PIDObject`). It is `never` when the version has no such segment.
  */
 export type HL7MessageSegmentObject<
   V extends HL7Version,
@@ -68,20 +70,32 @@ export type HL7MessageSegmentObject<
   : HL7SegmentObjects[K];
 
 /**
- * A message as an object (toObject()): the structure K's interface for a
- * message of a version with typed objects, any object otherwise. Read by
- * indexed access, not a condition, so a typed message stays assignable to
- * an untyped one.
+ * A message as an object, as `HL7Message.toObject()` returns it and
+ * `HL7Message.assign()` takes it: the interface of structure or message type
+ * `K` in version `V` (`HL7MessageObject<'2.5', 'ORU_R01'>`), or any object for
+ * a version or structure that is not typed.
  */
+/* Read by indexed access, not a condition, so a typed message stays
+ * assignable to an untyped one. */
 export type HL7MessageObject<
   V extends HL7Version,
   K extends string,
 > = HL7VersionMessages[V][K];
 
 /**
- * A segment of a message of version V: field() takes only the fields the
- * version defines for S when V is a version with typed objects, otherwise
- * any number
+ * The segment type `HL7Message.addSegment()`, `getSegment()`,
+ * `getSegmentFromLast()` and `header` return. For a message of a known
+ * version, `field()` takes only the fields the version defines for `S`,
+ * components are checked against their data types, and `toObject()` and
+ * `assign()` use the version's segment object. Otherwise any number and any
+ * object are accepted.
+ *
+ * @example
+ * ```ts
+ * const dg1 = new HL7Message('2.6').addSegment('DG1');
+ * dg1.field(DG1Segment.DiagnosisCodeDG1); // fine
+ * // dg1.field(2); compile error: DG1-2 is withdrawn in 2.6
+ * ```
  */
 export type HL7MessageSegment<
   V extends HL7Version,
@@ -93,23 +107,59 @@ export type HL7MessageSegment<
 >;
 
 /**
- * An HL7 v2 message. V is its version when known to the compiler -
- * `new HL7Message('2.5')`, `HL7Message.parse(text, { version: '2.5' })` - which
- * types getSegmentObject() by that version's definitions.
+ * An HL7 v2 message: an ordered list of segments, the delimiters it is written
+ * with, and the dictionary of its version.
+ *
+ * `V` is the message's version when the compiler knows it: `new HL7Message('2.5')`,
+ * `HL7Message.parse(text, { version: '2.5' })`, `msg.asVersion('2.5')`. It
+ * types segments, segment objects, message objects and paths by that version's
+ * definitions. Without it (`HL7Version`), any field, component and path is
+ * accepted, and objects are typed as the union of every version.
+ *
+ * @example
+ * ```ts
+ * import { HL7Message } from 'hl7v2';
+ *
+ * const msg = new HL7Message('2.5');
+ * msg.toHL7String();
+ * // "MSH|^~\&|||||20250102060405.123+0300|||a37f27c6|P|2.5||||||UNICODE UTF-8\r"
+ * ```
  */
 export class HL7Message<V extends HL7Version = HL7Version> {
   private readonly _dictionaries: Record<string, HL7Dictionary>;
+  /** The segments, in order; `segments` returns this array. */
   declare protected _segments: HL7Segment[];
+  /** The dictionary the message is read with; `dictionary` returns it. */
   declare protected _dictionary: HL7Dictionary;
+  /** The message's version; `version` returns it. */
   protected _version: HL7Version;
+  /** The field separator, MSH-1. Default `|`. */
   fieldSeparator: string = FIELD_SEPARATOR;
+  /** The component separator, the first character of MSH-2. Default `^`. */
   componentSeparator: string = COMPONENT_SEPARATOR;
+  /** The sub-component separator, the fourth character of MSH-2. Default `&`. */
   subComponentSeparator: string = SUBCOMPONENT_SEPARATOR;
+  /** The repetition separator, the second character of MSH-2. Default `~`. */
   repetitionSeparator: string = REPETITION_SEPARATOR;
+  /** The escape character, the third character of MSH-2. Default a backslash. */
   escapeCharacter: string = ESCAPE_CHARACTER;
-  /** The fifth encoding character of v2.7 and later (MSH-2), when the message declares one */
+  /**
+   * The truncation character, the fifth encoding character of v2.7 and later
+   * (`#`), when the parsed MSH-2 declares one. It is written back after the
+   * other four.
+   */
   truncationCharacter?: string;
 
+  /**
+   * Creates a message with only an MSH segment, filled as `clear()` fills it.
+   * The message is read with the dictionary of its version, or of the nearest
+   * version below it (`findNearestHL7Version()`: 2.5.2 is read as 2.5.1).
+   *
+   * @param version - The message's version. Default `'2.7.1'`.
+   * @param dictionaries - Dictionaries by version. They replace the default
+   *   dictionaries of `hl7v2-dictionary` for their versions only; a version
+   *   the map does not have takes the default dictionary.
+   */
   constructor(
     version: V = HL7Version.v2_7_1 as V,
     dictionaries?: Record<string, HL7Dictionary>,
@@ -119,14 +169,20 @@ export class HL7Message<V extends HL7Version = HL7Version> {
     this.clear(version);
   }
 
+  /**
+   * The dictionary the message is read with: that of `version`, or of the
+   * nearest version below it.
+   */
   get dictionary(): HL7Dictionary {
     return this._dictionary;
   }
 
+  /** All segments, in order. The array itself can be changed. */
   get segments(): HL7Segment[] {
     return this._segments;
   }
 
+  /** The MSH segment. */
   get header(): HL7MessageSegment<V, 'MSH'> {
     return this.getSegment('MSH')!;
   }
@@ -136,10 +192,18 @@ export class HL7Message<V extends HL7Version = HL7Version> {
     return this.getSegment('MSH') as HL7Segment;
   }
 
+  /**
+   * The version the message was created or parsed with: MSH-12 of a parsed
+   * message.
+   */
   get version(): HL7Version {
     return this._version;
   }
 
+  /**
+   * MSH-9.1 and MSH-9.2 joined with `^`, such as `'ORU^R01'`. MSH-9.3 is not
+   * included.
+   */
   get messageType(): string {
     const f = this._header.field(MSHSegment.MessageType);
     if (!f) return '';
@@ -147,8 +211,10 @@ export class HL7Message<V extends HL7Version = HL7Version> {
   }
 
   /**
-   * The character set the message is encoded with: the first non-empty
-   * repetition of MSH-18
+   * The character set the message is encoded with: the first component of the
+   * first non-empty repetition of MSH-18. A new message of 2.3 or later has
+   * `UNICODE UTF-8` (`DEFAULT_HL7_CHARSET`). A message of 2.1 or 2.2, which
+   * have no MSH-18, and a parsed message without MSH-18 have `undefined`.
    */
   get charset(): string | undefined {
     const field = this._header?.field(MSHSegment.CharacterSet);
@@ -159,10 +225,21 @@ export class HL7Message<V extends HL7Version = HL7Version> {
     }
   }
 
+  /** MSH-10, the message control ID, as HL7 text. */
   get controlId(): string {
     return this._header.field(MSHSegment.MessageControlID).toHL7String();
   }
 
+  /**
+   * Removes every segment and resets the delimiters to their defaults, then
+   * adds an MSH. The MSH gets MSH-1 and MSH-2 (the delimiters), MSH-7 (the
+   * current date and time), MSH-10 (a random 8-character ID), MSH-11 (`P`),
+   * MSH-12 (the version) and, when the version's MSH defines it (2.3 and
+   * later), MSH-18 (`UNICODE UTF-8`).
+   *
+   * @param version - The version to change the message to, with its
+   *   dictionary. Default: the current version.
+   */
   clear(version?: HL7Version) {
     this._clear(version);
     const msh: HL7Segment = this.addSegment('MSH');
@@ -178,7 +255,7 @@ export class HL7Message<V extends HL7Version = HL7Version> {
       );
     msh.field(MSHSegment.DateTimeOfMessage).setValue(new Date());
     msh.field(MSHSegment.MessageControlID).setValue(uid(8));
-    /** Required; production */
+    /* Required; production */
     msh.field(MSHSegment.ProcessingID).setValue('P');
     msh.field(MSHSegment.VersionID).setValue(version);
     /* MSH-18 came in 2.3: 2.1 and 2.2 have no character set field */
@@ -187,6 +264,22 @@ export class HL7Message<V extends HL7Version = HL7Version> {
     }
   }
 
+  /**
+   * Creates a segment and adds it to the message. The segment's definition
+   * comes from the message's dictionary; an unknown type (a Z segment) gets no
+   * field definitions, and its fields are read as `ST`.
+   *
+   * @param segmentType - The segment ID, such as `'PID'`.
+   * @param index - Where to insert it in `segments`. Default: at the end. An
+   *   index not less than the segment count also adds it at the end.
+   * @returns The new segment.
+   *
+   * @example
+   * ```ts
+   * const pid = msg.addSegment('PID');
+   * pid.field(PIDSegment.PatientName).setValue('DOE', 1);
+   * ```
+   */
   addSegment<S extends string>(
     segmentType: S,
     index?: number,
@@ -204,7 +297,20 @@ export class HL7Message<V extends HL7Version = HL7Version> {
   }
 
   /**
-   * Searches for a segment of a given type
+   * Returns a segment of the given type.
+   *
+   * @param segmentType - The segment ID.
+   * @param indexOrAfter - Without it, the first segment of the type is
+   *   returned. With a number, the one at that index among the segments of the
+   *   type (from 0). With a segment, the next one of the type after it.
+   * @returns The segment, or `undefined` when there is none.
+   *
+   * @example
+   * ```ts
+   * const firstObx = msg.getSegment('OBX');
+   * const secondObx = msg.getSegment('OBX', 1);
+   * const nextObx = msg.getSegment('OBX', firstObx);
+   * ```
    */
   getSegment<S extends string>(
     segmentType: S,
@@ -225,7 +331,13 @@ export class HL7Message<V extends HL7Version = HL7Version> {
   }
 
   /**
-   * Searches for a segment of a given type in reverse order
+   * As `getSegment()`, searching from the last segment backwards: an index
+   * counts from the last one, and a segment given returns the one before it.
+   *
+   * @param segmentType - The segment ID.
+   * @param indexOrAfter - An index from the last segment of the type, or the
+   *   segment to search before.
+   * @returns The segment, or `undefined` when there is none.
    */
   getSegmentFromLast<S extends string>(
     segmentType: S,
@@ -245,6 +357,13 @@ export class HL7Message<V extends HL7Version = HL7Version> {
     }
   }
 
+  /**
+   * Serializes the message: the segments joined with CR, with a CR after the
+   * last. Empty segments are left out.
+   *
+   * @param options - Hooks that replace the text of a part.
+   * @returns The message as HL7 text.
+   */
   toHL7String(options?: HL7MessageSerializeOptions) {
     return (
       this.segments
@@ -255,10 +374,22 @@ export class HL7Message<V extends HL7Version = HL7Version> {
   }
 
   /**
-   * Serializes the message and encodes it with the character set in MSH-18.
-   * Characters the character set cannot represent are transliterated to ASCII.
-   * A character set this library does not know is encoded with
-   * `options.defaultCharset` (UTF-8 unless given).
+   * Serializes the message and encodes it with the character set in MSH-18
+   * (`ASCII`, `8859/1`, `8859/9`, `UNICODE UTF-8` and so on), with
+   * `encodeHL7String()`. A character the character set cannot represent is
+   * transliterated to its closest ASCII form (`Şahin` becomes `Sahin` in
+   * `ASCII`) instead of becoming `?`. A character set this library does not
+   * know is encoded with `options.defaultCharset`, UTF-8 unless given.
+   * `UNICODE UTF-16` is written big-endian after a byte order mark.
+   *
+   * @param options - Serialize hooks, and the default character set.
+   * @returns The encoded message.
+   *
+   * @example
+   * ```ts
+   * msg.header.field(MSHSegment.CharacterSet).setValue('ASCII');
+   * const buf = msg.toBuffer();
+   * ```
    */
   toBuffer(options?: HL7MessageEncodeOptions): Buffer {
     return encodeHL7String(
@@ -273,6 +404,18 @@ export class HL7Message<V extends HL7Version = HL7Version> {
     );
   }
 
+  /**
+   * Parses into this message: clears it, sets the delimiters and the version
+   * from the input's MSH, and reads the segments. Unlike the static `parse()`,
+   * it does not check the version.
+   *
+   * @param input - The message as a string or a `Buffer`.
+   * @param options - Parse options.
+   * @throws `HL7Error` with code 100 and `line` 1 when the input does not start
+   *   with MSH. With `options.strict`, `HL7Error` with code 102 for a value its
+   *   data type cannot read. An error thrown while parsing carries `line`, the
+   *   line number of the segment, from 1.
+   */
   parse(input: string | Buffer, options?: HL7MessageParseOptions) {
     const raw = HL7Message.parseRaw(input, options?.defaultCharset);
     this._clear(raw.version as HL7Version);
@@ -283,7 +426,7 @@ export class HL7Message<V extends HL7Version = HL7Version> {
     this.subComponentSeparator = raw.subComponentSeparator;
     this.truncationCharacter = raw.truncationCharacter;
 
-    /**
+    /*
      * CR is the standard segment terminator, and with it an LF is data.
      * A message with no CR at all is taken to be split by LF
      */
@@ -331,10 +474,10 @@ export class HL7Message<V extends HL7Version = HL7Version> {
   }
 
   /**
-   * The name of the message structure this message follows: the one MSH-9.3
-   * names when the dictionary has it (ADT^A04^ADT_A01 is an ADT_A01);
-   * otherwise type and trigger event (ADT_A04), which the
-   * dictionary maps to its structure. Undefined when the dictionary has none.
+   * The name of the message structure the message follows: the one MSH-9.3
+   * names when the dictionary has it (`ADT^A04^ADT_A01` is an `ADT_A01`).
+   * Otherwise MSH-9.1 and MSH-9.2 joined with `_` (`ADT_A04`), when the
+   * dictionary has that name. `undefined` when the dictionary has neither.
    */
   get structureName(): string | undefined {
     const messages = this.dictionary.messages || {};
@@ -346,21 +489,62 @@ export class HL7Message<V extends HL7Version = HL7Version> {
   }
 
   /**
-   * The value at a path in the notation common among HL7 tools - "PID-5-1",
-   * "OBX(2)-5", "/PATIENT_RESULT/ORDER_OBSERVATION(1)/OBX(0)-5" (see HL7Path)
+   * Returns the value at a path: `'PID-5-1'`, `'OBX(2)-5'`, `'PID-3(1)-1'`,
+   * `'/PATIENT_RESULT/ORDER_OBSERVATION(1)/OBX(0)-5'` (see `HL7Path`). A path
+   * that ends at a segment or a field gives its first component's value; one
+   * that ends at a component gives its first sub-component's. For a message of
+   * a known version, a path that names a field, component or sub-component the
+   * version does not define is a compile error.
+   *
+   * @param path - The path.
+   * @returns The value, or `undefined` when the segment, field or repetition
+   *   is not there.
+   * @throws `Error` when the path is not valid.
+   *
+   * @example
+   * ```ts
+   * msg.get('PID-5-1'); // 'DOE'
+   * msg.get('PID-3(1)-1'); // ID of PID-3's second repetition
+   * msg.get('OBX(1)-5'); // value of the second OBX
+   * msg.get('/PATIENT_RESULT/ORDER_OBSERVATION/OBSERVATION(1)/OBX-5');
+   * ```
    */
   get<P extends string>(path: HL7CheckedPath<V, P>): any {
     return getPathValue(this, path);
   }
 
-  /** The value at a path as a Date (see get() and Hl7Component.getDate()) */
+  /**
+   * Returns the value at a path (see `get()`) as a `Date`. A `Date` value is
+   * returned as it is; a DT, DTM or TS string is parsed with
+   * `parseHL7DateTime()`, in its offset, or as local time without one.
+   *
+   * @param path - The path.
+   * @returns The date, or `undefined` when the value is empty.
+   * @throws `TypeError` when the value is not a valid HL7 date/time.
+   *
+   * @example
+   * ```ts
+   * msg.getDate('PID-7'); // date of birth
+   * ```
+   */
   getDate<P extends string>(path: HL7CheckedPath<V, P>): Date | undefined {
     return toDate(getPathValue(this, path));
   }
 
   /**
-   * A segment as a typed plain object (see HL7Segment.toObject()):
-   * getSegmentObject('PID')?.PatientName. Undefined when there is none.
+   * Returns the segment `getSegment(segmentType, index)` finds, as a plain
+   * object (see `HL7Segment.toObject()`). The result is typed by the segment
+   * ID, and for a message of a known version by that version's definitions.
+   *
+   * @param segmentType - The segment ID.
+   * @param index - The index among the segments of the type, from 0.
+   * @returns The object, or `undefined` when there is no such segment.
+   *
+   * @example
+   * ```ts
+   * const pid = msg.getSegmentObject('PID');
+   * pid?.PatientName?.[0]?.FamilyName?.Surname;
+   * ```
    */
   getSegmentObject<K extends keyof HL7SegmentObjects>(
     segmentType: K,
@@ -372,18 +556,66 @@ export class HL7Message<V extends HL7Version = HL7Version> {
   }
 
   /**
-   * The message as a plain object, shaped as its structure is - segments by
-   * their IDs, groups by their names, arrays where they repeat (see
-   * hl7-message-object.ts). Typed by the structure given, for a message
-   * whose version the compiler knows: `toObject<'ORU_R01'>()`.
+   * Returns the message as a plain object, shaped as its structure is:
+   * segments by their IDs, groups by their names, and arrays where the
+   * structure lets them repeat. Each segment is its `toObject()`.
+   *
+   * A Z segment is in the object of the group it is in (see
+   * `buildStructureTree()`), by its ID, as an array, unless the structure has
+   * an `anyZSegment` or `anyHL7Segment` placeholder, which then takes it. Other
+   * segments the structure has no place for are kept at the top level by their
+   * IDs, as arrays. A message whose structure the dictionary does not know
+   * gives its segments by their IDs: MSH as an object, every other segment as
+   * an array.
+   *
+   * `K` is the structure or message type (`'ORU_R01'`, `'ADT_A04'`). For a
+   * message of a known version the result is typed by that structure in that
+   * version.
+   *
+   * @returns The message as an object.
+   *
+   * @example
+   * ```ts
+   * const oru = HL7Message.parse(text, { version: '2.5' }).toObject<'ORU_R01'>();
+   * for (const result of oru.PATIENT_RESULT ?? []) {
+   *   for (const order of result.ORDER_OBSERVATION ?? []) {
+   *     for (const { OBX } of order.OBSERVATION ?? []) {
+   *       console.log(OBX?.ObservationIdentifier?.Text, OBX?.ObservationValue);
+   *     }
+   *   }
+   * }
+   * ```
    */
   toObject<K extends string = string>(): HL7MessageObject<V, K> {
     return messageToObject(this) as HL7MessageObject<V, K>;
   }
 
   /**
-   * Sets the message from an object shaped as toObject() gives it: MSH
-   * assigned, every other segment replaced, in the structure's order
+   * Sets the message from an object shaped as `toObject()` gives it. MSH is
+   * assigned with `HL7Segment.assign()`, so its fields not given are kept.
+   * Every other segment is removed, and the object's segments are added in the
+   * order the structure has them. The structure is the one MSH-9 names after
+   * MSH is assigned.
+   *
+   * In a group's object, a Z segment key (`Z` and two letters or digits) that
+   * the group's definition does not have is written after that group's own
+   * segments, where `toObject()` puts it. A top-level key the structure has no
+   * place for, and that looks like a segment ID (`[A-Z][A-Z0-9]{2}`), is added
+   * at the end as segments of that type.
+   *
+   * @param object - The message as an object.
+   * @returns The message, for chaining.
+   *
+   * @example
+   * ```ts
+   * const msg = new HL7Message('2.5');
+   * msg.assign<'ADT_A01'>({
+   *   MSH: { MessageType: { MessageCode: 'ADT', TriggerEvent: 'A01', MessageStructure: 'ADT_A01' } },
+   *   EVN: { RecordedDateTime: { Time: '20250102' } },
+   *   PID: { SetID: 1, PatientName: [{ FamilyName: { Surname: 'DOE' }, GivenName: 'JOHN' }] },
+   *   PV1: { PatientClass: 'I' },
+   * });
+   * ```
    */
   assign<K extends string = string>(
     object: NoInfer<HL7MessageObject<V, K>>,
@@ -393,8 +625,11 @@ export class HL7Message<V extends HL7Version = HL7Version> {
   }
 
   /**
-   * Whether the message is read with the given version's definitions - the
-   * dictionary of its MSH-12, or of the nearest version below it
+   * Whether the message is read with the given version's definitions: true
+   * when `findNearestHL7Version()` gives the same dictionary version for both.
+   * A `2.5.2` message has version `2.5.1`; a `2.5` message does not.
+   *
+   * @param version - The version to compare with.
    */
   hasVersion(version: HL7Version): boolean {
     return (
@@ -403,9 +638,18 @@ export class HL7Message<V extends HL7Version = HL7Version> {
   }
 
   /**
-   * The message typed as of the given version, so getSegmentObject() is
-   * typed by that version's definitions: msg.asVersion('2.5'). Throws an
-   * HL7Error (203) when the message is not of it (see hasVersion()).
+   * Returns the same message, typed as of the given version, so segments,
+   * objects and paths are typed by that version's definitions.
+   *
+   * @param version - The version.
+   * @returns This message.
+   * @throws `HL7Error` with code 203 when `hasVersion(version)` is false.
+   *
+   * @example
+   * ```ts
+   * const msg = HL7Message.parse(text).asVersion('2.5');
+   * msg.getSegmentObject('PID')?.PatientName; // typed by 2.5's PID
+   * ```
    */
   asVersion<W extends HL7Version>(version: W): HL7Message<W> {
     if (!this.hasVersion(version)) {
@@ -416,20 +660,90 @@ export class HL7Message<V extends HL7Version = HL7Version> {
     return this as unknown as HL7Message<W>;
   }
 
-  /** Sets the value at a path (see get() and HL7Path) */
+  /**
+   * Sets the value at a path (see `get()` and `HL7Path`).
+   *
+   * A segment the message does not have is added where the message structure
+   * puts it: a missing NK1 goes before PV1 in an ADT_A01, and a path through
+   * groups can add a group's next repetition, such as
+   * `/ORDER_OBSERVATION/OBSERVATION(2)/OBX` after the last observation of that
+   * order. Only the next occurrence can be added. A segment the structure does
+   * not have (a Z segment, or one of a message whose structure is unknown) is
+   * added after the last segment of the node the path reaches: at the end of
+   * the message for a path without groups.
+   *
+   * @param path - The path. It must name a field.
+   * @param value - The value to set.
+   * @returns The message, for chaining.
+   * @throws `Error` when the path is not valid, does not name a field, skips
+   *   an occurrence (`OBX(3)` when there are two), or names a segment that,
+   *   once added, would not be where the path says.
+   *
+   * @example
+   * ```ts
+   * msg.set('PID-5-2', 'JANE').set('NTE-3', 'note');
+   * msg.set('/PATIENT_RESULT/ORDER_OBSERVATION/OBSERVATION(2)/OBX-5', '99');
+   * ```
+   */
   set<P extends string>(path: HL7CheckedPath<V, P>, value: any): this {
     setPathValue(this, path, value);
     return this;
   }
 
   /**
-   * Checks the message against its version's dictionary - see HL7Validator.
-   * Returns the problems found; an empty list when there are none.
+   * Checks the message against its version's dictionary, with
+   * `validateMessage()`. The problems are returned as `HL7Error`s that carry
+   * the HL7 error code (table 0357), severity `E` and the location, ready for
+   * `createNak()`:
+   *
+   * - 100 segment sequence error: a required segment or group is missing, or a
+   *   segment the structure has no place for. Z segments are let through.
+   * - 101 required field missing: a field, or a component of a field that is
+   *   there, the version marks required.
+   * - 102 data type error: a value its type cannot read, or more repetitions
+   *   than the field allows.
+   * - 103 table value not found, only with `tables: true`: a code of an `ID`
+   *   field that its HL7 table does not have.
+   * - 104 value too long: a repetition longer than the field's maximum length.
+   *
+   * @param options - Which checks to run.
+   * @returns The problems found; an empty array when there are none.
+   *
+   * @example
+   * ```ts
+   * const errors = msg.validate();
+   * if (errors.length) reply = msg.createNak(errors);
+   * ```
    */
   validate(options?: HL7ValidateOptions): HL7Error[] {
     return validateMessage(this, options);
   }
 
+  /**
+   * Builds the message's structure tree from the dictionary: a root node named
+   * after the structure (`structureName`, or MSH-9.1 and MSH-9.2 joined with
+   * `_`), holding segments and group nodes in order.
+   *
+   * Segments are matched in order and greedily, without backtracking. A group
+   * repeats while it matches; a choice takes one of its alternatives each time
+   * it occurs; the placeholders `anyHL7Segment` and `anyZSegment` match any
+   * segment and any Z segment. Z segments are left out of the match, then each
+   * is put back after the segment before it, in that segment's group (a Z
+   * segment first in the message goes at the end of the root). A structure
+   * with an `anyZSegment` or `anyHL7Segment` placeholder matches Z segments in
+   * place instead. Other segments left over are added to the root. When the
+   * dictionary has no definition for the structure, the root is named
+   * `MESSAGE` and holds every segment.
+   *
+   * @returns The root node.
+   *
+   * @example
+   * ```ts
+   * const tree = msg.buildStructureTree();
+   * const obx = tree.getNode('PATIENT_RESULT')?.getNode('ORDER_OBSERVATION')
+   *   ?.getNode('OBSERVATION', 1)?.getSegment('OBX');
+   * ```
+   */
   buildStructureTree(): HL7MessageNode {
     const messageType =
       this.structureName ?? this.messageType.replace('^', '_');
@@ -456,7 +770,7 @@ export class HL7Message<V extends HL7Version = HL7Version> {
         ([, a], [, b]) => (a.idx || 0) - (b.idx || 0),
       );
 
-    /** Matches one item of a structure - a segment, a group or a choice */
+    /* Matches one item of a structure - a segment, a group or a choice */
     const matchItem = (
       key: string,
       def: any,
@@ -465,7 +779,7 @@ export class HL7Message<V extends HL7Version = HL7Version> {
     ) => {
       const maxOccurrences = def.max || Number.MAX_SAFE_INTEGER;
       if (def.choice) {
-        /** One of the alternatives, each time the choice occurs */
+        /* One of the alternatives, each time the choice occurs */
         for (let n = 0; n < maxOccurrences; n++) {
           const before = currentSegmentIndex.value;
           for (const [altKey, alt] of byIdx(def.segments)) {
@@ -477,7 +791,7 @@ export class HL7Message<V extends HL7Version = HL7Version> {
         return;
       }
       if (def.segments) {
-        /** A group, repeated while it matches */
+        /* A group, repeated while it matches */
         let occurrenceCount = 0;
         while (
           occurrenceCount < maxOccurrences &&
@@ -500,9 +814,9 @@ export class HL7Message<V extends HL7Version = HL7Version> {
         }
         return;
       }
-      /** A segment; a repeated one is keyed PID2, PID3 ... and names its type */
+      /* A segment; a repeated one is keyed PID2, PID3 ... and names its type */
       const segmentType = def.segment || key;
-      /** The standard's placeholders: any segment, any Z segment */
+      /* The standard's placeholders: any segment, any Z segment */
       const matches = (type: string) =>
         segmentType === 'anyHL7Segment'
           ? true
@@ -557,15 +871,18 @@ export class HL7Message<V extends HL7Version = HL7Version> {
   }
 
   /**
-   * Creates the ACK message addressed back to this message's sender, with the
-   * header filled from the request's: sending and
-   * receiving application/facility swapped; delimiters, processing ID,
-   * version and character set kept, so the answer goes out in the encoding
-   * the request came in.
+   * Creates a reply addressed back to this message's sender, with only an MSH.
+   * The header is filled from this message's: sending and receiving
+   * application and facility swapped; the delimiters, MSH-11 (processing ID),
+   * the version and MSH-18 kept; MSH-9 `ACK`, this message's trigger event
+   * and, from 2.5, the structure `ACK`; MSH-10 a new ID. `createAck()` and
+   * `createNak()` add MSA and ERR to it.
+   *
+   * @returns The new message.
    */
   protected _createResponse(): HL7Message {
     const out = new HL7Message(this.version, this._dictionaries);
-    /** Answered in the delimiters it was sent in (MSH-1, MSH-2) */
+    /* Answered in the delimiters it was sent in (MSH-1, MSH-2) */
     out.fieldSeparator = this.fieldSeparator;
     out.componentSeparator = this.componentSeparator;
     out.repetitionSeparator = this.repetitionSeparator;
@@ -596,6 +913,26 @@ export class HL7Message<V extends HL7Version = HL7Version> {
     return out;
   }
 
+  /**
+   * Creates an acknowledgment of this message: MSH and MSA. MSA-1 is
+   * `ackCode`, MSA-2 this message's MSH-10, and MSA-3 `textMessage` when it is
+   * given. The header is filled from this message: sending and receiving
+   * application and facility swapped; the delimiters, MSH-11 (processing ID)
+   * and the version kept; MSH-18 copied when this message has a character set
+   * (otherwise, from 2.3, the ACK's own `UNICODE UTF-8` is kept); MSH-9 is
+   * `ACK`, this message's trigger event and, from 2.5, the structure `ACK`;
+   * MSH-10 a new ID.
+   *
+   * @param ackCode - The acknowledgment code. Default `'AA'`.
+   * @param textMessage - The text for MSA-3.
+   * @returns The acknowledgment, untyped (`HL7Message`).
+   *
+   * @example
+   * ```ts
+   * const ack = msg.createAck(); // MSA|AA|<control ID>
+   * const ae = msg.createAck('AE', 'Patient not found');
+   * ```
+   */
   createAck(
     ackCode: AcknowledgmentCode = 'AA',
     textMessage?: string,
@@ -612,14 +949,32 @@ export class HL7Message<V extends HL7Version = HL7Version> {
   }
 
   /**
-   * Creates the negative acknowledgment of this message: AR (reject) when an
-   * error says the message cannot be taken at all - an unsupported message
-   * type, event, processing ID or version (HL7 errors 200-203) - otherwise
-   * AE (error). An HL7Error's `ackCode` decides it explicitly.
+   * Creates a negative acknowledgment of this message, with the same header as
+   * `createAck()`, an MSA, and one ERR segment per error (added with
+   * `addError()`). MSA-3 is the first error's text.
+   *
+   * MSA-1 is `AR` (reject) when an error says the message cannot be taken at
+   * all, otherwise `AE` (error). An error rejects the message when it is an
+   * `HL7Error` with `ackCode: 'AR'`, or one without `ackCode` whose
+   * `hl7ErrorCode` is 200 to 203 (unsupported message type, event, processing
+   * ID or version). With `kind` `'accept'` the codes are `CR` and `CE`.
+   *
+   * @param errors - The errors to report.
+   * @param kind - `'application'` (the default) for an application
+   *   acknowledgment, `'accept'` for an enhanced-mode accept acknowledgment.
+   * @returns The negative acknowledgment, untyped (`HL7Message`).
+   *
+   * @example
+   * ```ts
+   * const nak = msg.createNak([
+   *   new HL7Error('Patient ID missing', { hl7ErrorCode: 101, segmentType: 'PID', fieldPosition: 3 }),
+   * ]);
+   * // MSA|AE|MSG0001|Patient ID missing
+   * // ERR||PID^^3|101^Required field missing^HL70357^^^^^^Patient ID missing|E
+   * ```
    */
   createNak(
     errors: (Error | string)[],
-    /** 'accept' for an enhanced-mode accept acknowledgment: CE / CR */
     kind: 'application' | 'accept' = 'application',
   ): HL7Message {
     const out = this._createResponse();
@@ -650,10 +1005,24 @@ export class HL7Message<V extends HL7Version = HL7Version> {
 
   /**
    * Adds an ERR segment for the error, laid out as the message's version
-   * defines ERR: from 2.5 the location, code and severity have fields of
-   * their own (ERR-2, -3, -4); before it ERR-1 holds them all - segment,
-   * sequence, field and the coded error (2.2-2.4), or the error code alone
-   * (2.1, where ERR-1 is an ID). The first error's text goes to MSA-3.
+   * defines ERR, and adds an MSA when the message has none. MSA-3 is set to
+   * the error's text when it is empty. The code is the error's `hl7ErrorCode`,
+   * or 207 (application internal error).
+   *
+   * - From 2.5 (ERR-3 defined): ERR-2 holds the location from the `HL7Error`
+   *   (segment ID, segment sequence, field position, repetition counted from 1,
+   *   component, sub-component). ERR-3 holds the code, its table 0357 text,
+   *   `HL70357`, and the error's text as original text (ERR-3.9). ERR-4 is the
+   *   severity (default `E`), ERR-5 `appErrorCode` or the error's `code`
+   *   property. When `NODE_ENV` starts with `dev`, ERR-7 (diagnostic
+   *   information) holds the stack.
+   * - Before 2.5, when ERR-1 is an ELD composite (2.2 to 2.4): ERR-1 holds the
+   *   segment ID, sequence, field position, and the coded error (code, table
+   *   text or the error's text, `HL70357`, and the error's text as alternate
+   *   text).
+   * - When ERR-1 is a primitive ID (2.1): ERR-1 holds the code alone.
+   *
+   * @param error - The error, or its text.
    */
   addError(error: Error | string) {
     /* The layout is read from the dictionary, so fields go by any number */
@@ -723,6 +1092,12 @@ export class HL7Message<V extends HL7Version = HL7Version> {
     codeComponent.setValue(text, 5);
   }
 
+  /**
+   * Removes every segment and resets the delimiters, without adding an MSH.
+   * With `version`, the message changes to that version and its dictionary.
+   *
+   * @param version - The new version. Default: the current one.
+   */
   protected _clear(version?: HL7Version) {
     if (!version) version = this._version || HL7Version.v2_7_1;
     this._version = version;
@@ -740,11 +1115,30 @@ export class HL7Message<V extends HL7Version = HL7Version> {
   }
 
   /**
+   * Parses a message from a string or a `Buffer`. A `Buffer` is decoded with
+   * the character set MSH-18 names, or with the encoding of a byte order mark.
+   * An MLLP start block (VT) is skipped and the data is cut at an end block
+   * (FS). Segments end at CR; a message with no CR at all is split at LF. A
+   * CR LF pair is read as one CR.
    *
-   */
-  /**
-   * Parses a message. Given `version`, the message must be of it (see
-   * hasVersion()) - an HL7Error (203) otherwise - and is typed by it.
+   * With `options.version`, the message must be of that version, as
+   * `hasVersion()` decides it, and the result is typed by it.
+   *
+   * @param input - The message as a string or a `Buffer`.
+   * @param options - Parse options, and the version the message must be of.
+   * @returns The message.
+   * @throws `HL7Error` with code 100 and `line` 1 when the input does not start
+   *   with MSH; with code 203 when the message is not of `options.version`;
+   *   with code 102 and the location, with `options.strict`, for a value its
+   *   data type cannot read (without `strict` the value is kept as text, and
+   *   `validate()` reports it). An error thrown while parsing carries `line`,
+   *   the line number of the segment, from 1.
+   *
+   * @example
+   * ```ts
+   * const msg = HL7Message.parse(text, { version: '2.5' }); // HL7Message<'2.5'>
+   * const any = HL7Message.parse(buffer, { defaultCharset: '8859/9' });
+   * ```
    */
   static parse<W extends HL7Version = HL7Version>(
     input: string | Buffer,
@@ -757,31 +1151,49 @@ export class HL7Message<V extends HL7Version = HL7Version> {
   }
 
   /**
+   * Reads a message's MSH line and decodes the input, without parsing the
+   * segments. The input is decoded with the encoding of a byte order mark, or
+   * of the character set MSH-18 names; one this library does not know is
+   * decoded with `defaultCharset`, UTF-8 unless given.
    *
-   */
-  /**
-   * Reads a message's header and decodes it with the character set MSH-18
-   * names; one this library does not know is decoded with `defaultCharset`
-   * (UTF-8 unless given).
+   * @param input - The message as a string or a `Buffer`.
+   * @param defaultCharset - The character set to use when MSH-18 is empty or
+   *   unknown.
+   * @returns `header`, the MSH line; the delimiters (`truncationCharacter`
+   *   only when MSH-2 has a fifth character); `encoding`, the iconv-lite
+   *   encoding used; `version`, MSH-12; `messageType`, MSH-9 as text; and
+   *   `data`, the decoded text without MLLP framing.
+   * @throws `HL7Error` with code 100 when the input does not start with MSH.
    */
   static parseRaw(
     input: string | Buffer,
     defaultCharset?: string,
   ): {
+    /** The MSH line. */
     header: string;
+    /** MSH-1. */
     fieldSeparator: string;
+    /** The first character of MSH-2. */
     componentSeparator: string;
+    /** The second character of MSH-2. */
     repetitionSeparator: string;
+    /** The third character of MSH-2. */
     escapeCharacter: string;
+    /** The fourth character of MSH-2. */
     subComponentSeparator: string;
+    /** The fifth character of MSH-2, when there is one. */
     truncationCharacter?: string;
+    /** The iconv-lite encoding the input was decoded with. */
     encoding: string;
+    /** MSH-12. */
     version: HL7Version;
+    /** MSH-9 as text. */
     messageType: string;
+    /** The decoded text, without MLLP framing. */
     data: string;
   } {
     let headerStr: string;
-    /** A byte order mark decides the encoding before MSH-18 can be read */
+    /* A byte order mark decides the encoding before MSH-18 can be read */
     let bomEncoding: string | undefined;
     if (Buffer.isBuffer(input)) {
       const bom = detectByteOrderMark(input);
@@ -839,13 +1251,22 @@ export class HL7Message<V extends HL7Version = HL7Version> {
   }
 
   /**
-   * @deprecated Use HL7_CHARSET_ENCODINGS
+   * The same object as `HL7_CHARSET_ENCODINGS`.
+   *
+   * @deprecated Use `HL7_CHARSET_ENCODINGS`.
    */
   static readonly encodingMapping: Record<string, string> =
     HL7_CHARSET_ENCODINGS;
 }
 
+/** Options of `HL7Message.parse()` and `HL7BatchFile.parse()`. */
 export interface HL7MessageParseOptions extends Hl7SegmentParseOptions {
+  /**
+   * Dictionaries to read the message with, by version (used by the static
+   * `parse()`). They replace the defaults of `hl7v2-dictionary` for their
+   * versions only; a version the map does not have takes the default
+   * dictionary.
+   */
   dictionaries?: Record<string, HL7Dictionary>;
   /**
    * The character set a Buffer is decoded with when MSH-18 is empty or names
@@ -855,10 +1276,28 @@ export interface HL7MessageParseOptions extends Hl7SegmentParseOptions {
   defaultCharset?: string;
 }
 
+/**
+ * Options of `HL7Message.toHL7String()`: hooks that replace the serialized
+ * text of a part. Each hook receives the part, the text it serializes to, and
+ * the options, and returns the text to write.
+ *
+ * @example
+ * ```ts
+ * // Mask patient names
+ * msg.toHL7String({
+ *   serializeField: (field, text) =>
+ *     field.segment.segmentType === 'PID' && field.position === 5 ? 'XXX' : text,
+ * });
+ * ```
+ */
 export interface HL7MessageSerializeOptions extends Hl7SegmentSerializeOptions {}
 
+/** Options of `HL7Message.toBuffer()`. */
 export interface HL7MessageEncodeOptions extends HL7MessageSerializeOptions {
-  /** The character set used when MSH-18 names one this library does not know */
+  /**
+   * The character set used when MSH-18 names one this library does not know.
+   * Default UTF-8.
+   */
   defaultCharset?: string;
 }
 

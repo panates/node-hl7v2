@@ -64,7 +64,22 @@ function asDate(value: Date | string, read?: boolean): Date | undefined {
 
 /* ------------------------------------------------------------- writing */
 
-/** A Date as an HL7 DTM, local time with its offset: 20250102060405.678+0300 */
+/**
+ * Formats a `Date` as an HL7 DTM in local time with its offset:
+ * `20250102060405.678+0300`. Milliseconds are written only when not 0.
+ *
+ * @param date - The date to format
+ * @param options - `offset: false` leaves the offset out
+ * @returns The DTM text
+ *
+ * @example
+ * ```ts
+ * // In a +03:00 time zone
+ * const date = new Date(2025, 0, 2, 6, 4, 5, 678);
+ * formatHL7DateTime(date); // '20250102060405.678+0300'
+ * formatHL7DateTime(date, { offset: false }); // '20250102060405.678'
+ * ```
+ */
 export function formatHL7DateTime(
   date: Date,
   options?: { offset?: boolean },
@@ -82,14 +97,26 @@ export function formatHL7DateTime(
   );
 }
 
-/** A Date as an HL7 DT, its local date: 20250102 */
+/**
+ * Formats a `Date` as an HL7 DT, its local date: `20250102`.
+ *
+ * @param date - The date to format
+ * @returns The DT text
+ */
 export function formatHL7Date(date: Date): string {
   return (
     pad(date.getFullYear(), 4) + pad(date.getMonth() + 1) + pad(date.getDate())
   );
 }
 
-/** A Date's time as an HL7 TM, local time with its offset: 060405.678+0300 */
+/**
+ * Formats a `Date`'s time as an HL7 TM in local time with its offset:
+ * `060405.678+0300`. Milliseconds are written only when not 0.
+ *
+ * @param date - The date whose time to format
+ * @param options - `offset: false` leaves the offset out
+ * @returns The TM text
+ */
 export function formatHL7Time(
   date: Date,
   options?: { offset?: boolean },
@@ -107,10 +134,23 @@ export function formatHL7Time(
 /* ------------------------------------------------------------- reading */
 
 /**
- * An HL7 DT, DTM or TS value as a Date. Without an offset the value is read
- * as local time - the standard's "sender's local time", assumed to be ours.
- * Missing parts are their lowest: "2025" is 2025-01-01 00:00.
+ * Reads an HL7 DT, DTM or TS value as a `Date`, in its offset, or as local
+ * time without one. Missing parts are their lowest: `'2025'` is 2025-01-01
+ * 00:00 local time.
+ *
+ * @param value - The HL7 date/time text
+ * @returns The date
+ * @throws TypeError `Value "<value>" is not a valid HL7 date/time` when the
+ *   value is not in DTM form or a part is out of range (month 13, hour 24)
+ *
+ * @example
+ * ```ts
+ * parseHL7DateTime('20250102030405-0500').toISOString();
+ * // '2025-01-02T08:04:05.000Z'
+ * ```
  */
+/* Without an offset the standard means the sender's local time, assumed to
+ * be ours. */
 export function parseHL7DateTime(value: string): Date {
   const m = DTM.exec(value.trim());
   if (!m) throw new TypeError(`Value "${value}" is not a valid HL7 date/time`);
@@ -125,7 +165,29 @@ export function parseHL7DateTime(value: string): Date {
 
 /* -------------------------------------------- codecs of the dictionary */
 
-/** DTM / TS: a value read is kept as written once checked; a Date is formatted */
+/**
+ * The value conversion of the DTM type (and of 2.1's primitive TS). An HL7
+ * value is checked and returned as written. A `Date`, or (when not `read`) a
+ * string starting `YYYY-MM` read as ISO 8601, is formatted with
+ * `formatHL7DateTime()`.
+ *
+ * @param value - An HL7 DTM value, a `Date` or an ISO 8601 string
+ * @param read - `true` for a value read from HL7 text, which must be in
+ *   HL7's form; `false` or absent for a value given in code, which may also
+ *   be a `Date` or an ISO 8601 string
+ * @returns The DTM text
+ * @throws TypeError `Value "<value>" is not a valid HL7 date/time` for text
+ *   not in DTM form or with a part out of range; `Invalid Date` for an invalid
+ *   `Date`; `Value "<value>" is not a valid date` for an ISO 8601 string that
+ *   does not parse
+ *
+ * @example
+ * ```ts
+ * toHL7DateTime('202501020304', true); // '202501020304' - kept as written
+ * toHL7DateTime('2025-01-02T03:04:05Z'); // '20250102060405+0300' in +03:00
+ * toHL7DateTime('2025-01-02T03:04:05Z', true); // throws: not HL7's form
+ * ```
+ */
 export function toHL7DateTime(value: Date | string, read?: boolean): string {
   const date = asDate(value, read);
   if (date) return formatHL7DateTime(date);
@@ -136,7 +198,21 @@ export function toHL7DateTime(value: Date | string, read?: boolean): string {
   return v;
 }
 
-/** DT: a value read is kept as written once checked; a Date is formatted */
+/**
+ * The value conversion of the DT type. An HL7 value is checked and returned as
+ * written. A `Date`, or (when not `read`) a string starting `YYYY-MM` read as
+ * ISO 8601, is formatted with `formatHL7Date()` (its local date).
+ *
+ * @param value - An HL7 DT value, a `Date` or an ISO 8601 string
+ * @param read - `true` for a value read from HL7 text, which must be in
+ *   HL7's form; `false` or absent for a value given in code, which may also
+ *   be a `Date` or an ISO 8601 string
+ * @returns The DT text
+ * @throws TypeError `Value "<value>" is not a valid HL7 date` for text not in
+ *   DT form or with a part out of range (month 13); `Invalid Date` for an
+ *   invalid `Date`; `Value "<value>" is not a valid date` for an ISO 8601
+ *   string that does not parse
+ */
 export function toHL7Date(value: Date | string, read?: boolean): string {
   const date = asDate(value, read);
   if (date) return formatHL7Date(date);
@@ -147,7 +223,24 @@ export function toHL7Date(value: Date | string, read?: boolean): string {
   return v;
 }
 
-/** TM: a value read is kept as written once checked; a Date's time is formatted */
+/**
+ * The value conversion of the TM type. An HL7 value is checked and returned as
+ * written. A `Date`'s time is formatted with `formatHL7Time()`. When not
+ * `read`, a time written with colons (`06:04:05`) is accepted and returned
+ * without them; ISO 8601 date/time strings are not accepted.
+ *
+ * @param value - An HL7 TM value or a `Date`
+ * @param read - `true` for a value read from HL7 text, which must be in HL7's
+ *   form; `false` or absent for a value given in code
+ * @returns The TM text
+ * @throws TypeError `Value "<value>" is not a valid HL7 time` for text not in
+ *   TM form or with a part out of range (hour 24)
+ *
+ * @example
+ * ```ts
+ * toHL7Time('06:04:05'); // '060405'
+ * ```
+ */
 export function toHL7Time(value: Date | string, read?: boolean): string {
   if (value instanceof Date) return formatHL7Time(value);
   const v = String(value).trim();

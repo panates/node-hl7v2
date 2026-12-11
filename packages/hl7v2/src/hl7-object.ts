@@ -117,6 +117,22 @@ function variesValue(
   return keyed(values, fields ? enumOf(`${type!.name}Type`) : undefined);
 }
 
+/**
+ * Returns a segment as a plain object: what `HL7Segment.toObject()` returns,
+ * untyped.
+ *
+ * The keys are the field enum's member names (`PIDSegment.PatientName` gives
+ * `PatientName`). A composite value is an object keyed by its data type's
+ * enum (`XPNType.FamilyName` gives `FamilyName`); a composite component is an
+ * object keyed by its sub-components. A field the version lets repeat is an
+ * array. Empty values are left out; HL7's null (`""`) is `null`. A position no
+ * enum names (a Z segment's field) is keyed by its number. A `VARIES` field
+ * (OBX-5) is text when it is one value; with components, it is keyed by the
+ * data type OBX-2 names, or by position where that is not known.
+ *
+ * @param segment - The segment.
+ * @returns The segment as an object.
+ */
 export function segmentToObject(segment: HL7Segment): Record<string, any> {
   const names = enumOf(`${segment.segmentType}Segment`);
   const out: Record<string, any> = {};
@@ -144,9 +160,15 @@ export function segmentToObject(segment: HL7Segment): Record<string, any> {
 }
 
 /**
- * Sets a segment's fields from an object shaped as segmentToObject() makes
- * it. A field given is replaced; one not given is kept; null writes HL7's
- * null (""), undefined clears the field.
+ * Sets a segment's fields from an object shaped as `segmentToObject()` makes
+ * it: what `HL7Segment.assign()` does, untyped. A field given is replaced; one
+ * not given is kept; `null` writes HL7's null (`""`); `undefined` clears the
+ * field. MSH-1 and MSH-2 are skipped.
+ *
+ * @param segment - The segment.
+ * @param object - The fields to set, by enum member name or field number.
+ * @throws `Error` (`Unknown field or component "..."`) for a key that is
+ *   neither an enum member name nor a positive integer.
  */
 export function assignSegment(
   segment: HL7Segment,
