@@ -50,6 +50,56 @@ describe('hl7v2:dates', () => {
       expect(() => toHL7Time('25')).toThrow();
     });
 
+    it('should refuse a day the month does not have', () => {
+      for (const v of ['20260231', '20250229', '19000229', '20250431']) {
+        expect(() => toHL7Date(v)).toThrow(`"${v}" is not a valid HL7 date`);
+        expect(() => toHL7DateTime(v + '1030')).toThrow();
+        /* it used to be read as a day of the next month */
+        expect(() => parseHL7DateTime(v)).toThrow();
+      }
+      for (const v of ['20240229', '20000229', '20250228', '20250430']) {
+        expect(toHL7Date(v)).toEqual(v);
+        expect(toHL7DateTime(v + '1030')).toEqual(v + '1030');
+      }
+    });
+
+    it('should refuse a day the month does not have in ISO text', () => {
+      for (const v of ['2026-02-31', '2025-02-29T10:00:00Z', '2025-04-31']) {
+        /* Date moves the extra days to the next month */
+        const error = `Value "${v}" is not a valid date`;
+        expect(() => toHL7Date(v)).toThrow(error);
+        expect(() => toHL7DateTime(v)).toThrow(error);
+      }
+      expect(toHL7Date('2024-02-29T12:00:00')).toEqual('20240229');
+      expect(() => toHL7Date('2025-04')).not.toThrow();
+    });
+
+    it('should take an ISO date without a time as the local date', () => {
+      const { TZ } = process.env;
+      try {
+        for (const [zone, offset] of [
+          ['America/New_York', '-0500'],
+          ['UTC', '+0000'],
+          ['Europe/Istanbul', '+0300'],
+        ]) {
+          process.env.TZ = zone;
+          /* Date reads it as midnight UTC: the day before, west of it */
+          expect(toHL7Date('2025-01-02')).toEqual('20250102');
+          expect(toHL7Date('2025-01')).toEqual('20250101');
+          expect(toHL7DateTime('2025-01-02')).toEqual(
+            '20250102000000' + offset,
+          );
+          /* With a time and an offset it is an instant, as before */
+          expect(toHL7DateTime('2025-01-02T12:00:00Z')).toEqual(
+            formatHL7DateTime(new Date(Date.UTC(2025, 0, 2, 12))),
+          );
+        }
+      } finally {
+        if (TZ === undefined) delete process.env.TZ;
+        else process.env.TZ = TZ;
+      }
+    });
+
     it('should read a value as a Date, in its offset', () => {
       expect(parseHL7DateTime('20250102030405+0300').toISOString()).toEqual(
         '2025-01-02T00:04:05.000Z',
@@ -60,6 +110,18 @@ describe('hl7v2:dates', () => {
       /* without an offset: local time; missing parts are their lowest */
       expect(parseHL7DateTime('20250102')).toEqual(new Date(2025, 0, 2));
       expect(parseHL7DateTime('2025')).toEqual(new Date(2025, 0, 1));
+    });
+
+    it('should not read a year before 100 as one of the 1900s', () => {
+      /* 00010101 is how some systems write "no date" */
+      expect(parseHL7DateTime('00010101000000+0000').toISOString()).toEqual(
+        '0001-01-01T00:00:00.000Z',
+      );
+      expect(parseHL7DateTime('00991231235959-0500').toISOString()).toEqual(
+        '0100-01-01T04:59:59.000Z',
+      );
+      const d = parseHL7DateTime('00010203040506');
+      expect(formatHL7DateTime(d, { offset: false })).toEqual('00010203040506');
     });
 
     it('should give a Date from a message', () => {

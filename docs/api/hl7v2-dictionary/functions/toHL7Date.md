@@ -13,6 +13,7 @@ function toHL7Date(value, read?): string;
 The value conversion of the DT type. An HL7 value is checked and returned as
 written. A `Date`, or (when not `read`) a string starting `YYYY-MM` read as
 ISO 8601, is formatted with `formatHL7Date()` (its local date).
+One without a time (`2025-01-02`) is that date in every time zone.
 
 ## Parameters
 
@@ -73,6 +74,7 @@ The DT text
 ## Throws
 
 TypeError `Value "<value>" is not a valid HL7 date` for text not in
-  DT form or with a part out of range (month 13); `Invalid Date` for an
-  invalid `Date`; `Value "<value>" is not a valid date` for an ISO 8601
-  string that does not parse
+  DT form or with a part out of range (month 13, 31 February);
+  `Invalid Date` for an invalid `Date`; `Value "<value>" is not a valid date`
+  for an ISO 8601 string that does not parse or whose month does not have the
+  day

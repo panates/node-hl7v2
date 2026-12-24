@@ -54,7 +54,8 @@ The date
 ## Throws
 
 TypeError `Value "<value>" is not a valid HL7 date/time` when the
-  value is not in DTM form or a part is out of range (month 13, hour 24)
+  value is not in DTM form or a part is out of range (month 13, 31 February,
+  hour 24)
 
 ## Example
 

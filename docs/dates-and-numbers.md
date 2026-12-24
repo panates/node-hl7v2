@@ -34,7 +34,7 @@ msg.set('PID-7', '19800512'); // an HL7 value, checked, as given
 msg.set('OBR-7', '2025-03-01T10:00:00Z'); // an ISO 8601 string given in code: converted
 ```
 
-A `Date` is written in local time, with milliseconds and its offset. A DT field takes the local date of a `Date`; a TM field its time. An ISO 8601 string given in code is taken as a `Date`; text read from a message never is.
+A `Date` is written in local time, with milliseconds and its offset. A DT field takes the local date of a `Date`; a TM field its time. An ISO 8601 string given in code is taken as a `Date`, one without a time (`2025-03-01`) as local midnight of that date; text read from a message never is.
 
 ### Helpers
 
