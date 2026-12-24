@@ -13,7 +13,7 @@ function toHL7DateTime(value, read?): string;
 The value conversion of the DTM type (and of 2.1's primitive TS). An HL7
 value is checked and returned as written. A `Date`, or (when not `read`) a
 string starting `YYYY-MM` read as ISO 8601, is formatted with
-`formatHL7DateTime()`.
+`formatHL7DateTime()`. One without a time is taken as local midnight.
 
 ## Parameters
 
@@ -76,7 +76,7 @@ The DTM text
 TypeError `Value "<value>" is not a valid HL7 date/time` for text
   not in DTM form or with a part out of range; `Invalid Date` for an invalid
   `Date`; `Value "<value>" is not a valid date` for an ISO 8601 string that
-  does not parse
+  does not parse or whose month does not have the day
 
 ## Example
 

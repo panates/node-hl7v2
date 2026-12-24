@@ -65,10 +65,19 @@ function checkParts(
  */
 function asDate(value: Date | string, read?: boolean): Date | undefined {
   if (value instanceof Date) return checkDate(value);
-  if (!read && /^\d{4}-\d{2}/.test(String(value).trim())) {
-    const d = new Date(String(value).trim());
-    if (isNaN(d.getTime())) {
+  const text = String(value).trim();
+  const m = read ? null : /^(\d{4})-(\d{2})(?:-(\d{1,2}))?/.exec(text);
+  if (m) {
+    const d = new Date(text);
+    /* Date moves 31 February to 3 March */
+    const badDay = m[3] && +m[3] > daysInMonth(+m[1], +m[2]);
+    if (badDay || isNaN(d.getTime())) {
       throw new TypeError(`Value "${value}" is not a valid date`);
+    }
+    /* Date reads a date without a time as midnight UTC, which is the day
+     * before in a time zone west of it: it is taken as the local date */
+    if (/^\d{4}-\d{2}(-\d{2})?$/.test(text)) {
+      return parseHL7DateTime(text.replace(/-/g, ''));
     }
     return d;
   }
@@ -159,7 +168,8 @@ export function formatHL7Time(
  * @param value - The HL7 date/time text
  * @returns The date
  * @throws TypeError `Value "<value>" is not a valid HL7 date/time` when the
- *   value is not in DTM form or a part is out of range (month 13, hour 24)
+ *   value is not in DTM form or a part is out of range (month 13, 31 February,
+ *   hour 24)
  *
  * @example
  * ```ts
@@ -196,7 +206,7 @@ export function parseHL7DateTime(value: string): Date {
  * The value conversion of the DTM type (and of 2.1's primitive TS). An HL7
  * value is checked and returned as written. A `Date`, or (when not `read`) a
  * string starting `YYYY-MM` read as ISO 8601, is formatted with
- * `formatHL7DateTime()`.
+ * `formatHL7DateTime()`. One without a time is taken as local midnight.
  *
  * @param value - An HL7 DTM value, a `Date` or an ISO 8601 string
  * @param read - `true` for a value read from HL7 text, which must be in
@@ -206,7 +216,7 @@ export function parseHL7DateTime(value: string): Date {
  * @throws TypeError `Value "<value>" is not a valid HL7 date/time` for text
  *   not in DTM form or with a part out of range; `Invalid Date` for an invalid
  *   `Date`; `Value "<value>" is not a valid date` for an ISO 8601 string that
- *   does not parse
+ *   does not parse or whose month does not have the day
  *
  * @example
  * ```ts
@@ -229,6 +239,7 @@ export function toHL7DateTime(value: Date | string, read?: boolean): string {
  * The value conversion of the DT type. An HL7 value is checked and returned as
  * written. A `Date`, or (when not `read`) a string starting `YYYY-MM` read as
  * ISO 8601, is formatted with `formatHL7Date()` (its local date).
+ * One without a time (`2025-01-02`) is that date in every time zone.
  *
  * @param value - An HL7 DT value, a `Date` or an ISO 8601 string
  * @param read - `true` for a value read from HL7 text, which must be in
@@ -236,9 +247,10 @@ export function toHL7DateTime(value: Date | string, read?: boolean): string {
  *   be a `Date` or an ISO 8601 string
  * @returns The DT text
  * @throws TypeError `Value "<value>" is not a valid HL7 date` for text not in
- *   DT form or with a part out of range (month 13); `Invalid Date` for an
- *   invalid `Date`; `Value "<value>" is not a valid date` for an ISO 8601
- *   string that does not parse
+ *   DT form or with a part out of range (month 13, 31 February);
+ *   `Invalid Date` for an invalid `Date`; `Value "<value>" is not a valid date`
+ *   for an ISO 8601 string that does not parse or whose month does not have the
+ *   day
  */
 export function toHL7Date(value: Date | string, read?: boolean): string {
   const date = asDate(value, read);
