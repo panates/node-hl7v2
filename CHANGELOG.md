@@ -1,6 +1,28 @@
 # Changelog
 
-<!-- rman:documented-up-to bcf1ef9861dd2646b43741ad3f115e3bd3b1d1d5 -->
+<!-- rman:documented-up-to 2ab6898740bc58b3258ab64fe131cbc384bc5c06 -->
+
+## v2.4.6 (2026-12-24)
+
+### 🐛 Bug Fixes
+
+- **dictionary:** refuse a day the month does not have (e585b35)
+- **dictionary:** read years before 100 as written (2d96b9e)
+- **dictionary:** write an ISO date given in code as that date (7c1cdd7)
+
+### 📦 Build System
+
+- **deps:** @swc/core 1.16.32, globals 17.15.1, rimraf 6.1.6 (0a8426e)
+
+### 🧹 Chores
+
+- sync lockfile [skip ci] (dfc3614)
+
+### 💬 General Changes
+
+- Merge pull request #115 from erenkamil07/fix/early-years (982e06e)
+
+---
 
 ## v2.4.5 (2026-12-24)
 
