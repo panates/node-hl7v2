@@ -21,6 +21,36 @@ describe('hl7v2:validate', () => {
     expect(validate(VALID)).toEqual([]);
   });
 
+  it('should number the segments once, not by HL7Segment.sequence per problem', () => {
+    const pids = Array.from({ length: 50 }, (_, i) => `PID|${i + 1}`);
+    const msg = HL7Message.parse([MSH, 'EVN||20250101', ...pids].join('\r'));
+    const expected = new Map(msg.segments.map(s => [s, s.sequence]));
+    let reads = 0;
+    for (const segment of msg.segments) {
+      Object.defineProperty(segment, 'sequence', {
+        get: () => {
+          reads++;
+          return expected.get(segment);
+        },
+      });
+    }
+    const errors = msg.validate();
+    expect(reads).toEqual(0);
+    const all = pids.map((_, i) => i + 1);
+    const of = (code: number, field?: number) =>
+      errors
+        .filter(
+          e =>
+            e.segmentType === 'PID' &&
+            e.hl7ErrorCode === code &&
+            e.fieldPosition === field,
+        )
+        .map(e => e.segmentSequence);
+    expect(of(101, 3)).toEqual(all);
+    /* The structure takes the first PID; the others are out of place */
+    expect(of(100)).toEqual(all.slice(1));
+  });
+
   describe('fields', () => {
     it('should report a missing required field (101)', () => {
       const errors = validate([MSH, 'EVN||20250101', 'PID|1', 'PV1|1|I']);
