@@ -63,13 +63,30 @@ export function validateMessage(
   options?: HL7ValidateOptions,
 ): HL7Error[] {
   const errors: HL7Error[] = [];
+  const sequences = segmentSequences(message);
   if (options?.fields !== false) {
     message.segments.forEach((segment, i) =>
-      validateSegment(segment, i, errors, options),
+      validateSegment(segment, i, sequences.get(segment)!, errors, options),
     );
   }
-  if (options?.structure !== false) validateStructure(message, errors);
+  if (options?.structure !== false)
+    validateStructure(message, sequences, errors);
   return errors;
+}
+
+/**
+ * `HL7Segment.sequence` of every segment, in one pass. The getter counts from
+ * the first segment on each read, too slow to call for every location.
+ */
+function segmentSequences(message: HL7Message<any>): Map<HL7Segment, number> {
+  const counts = new Map<string, number>();
+  const sequences = new Map<HL7Segment, number>();
+  for (const segment of message.segments) {
+    const n = (counts.get(segment.segmentType) ?? 0) + 1;
+    counts.set(segment.segmentType, n);
+    if (!sequences.has(segment)) sequences.set(segment, n);
+  }
+  return sequences;
 }
 
 function error(
@@ -89,13 +106,14 @@ function error(
 function validateSegment(
   segment: HL7Segment,
   index: number,
+  segmentSequence: number,
   errors: HL7Error[],
   options?: HL7ValidateOptions,
 ) {
   const defs = segment.definition.fields || {};
   const at = (fieldPosition: number, more?: Partial<HL7Error.ErrorArgs>) => ({
     segmentType: segment.segmentType,
-    segmentSequence: segment.sequence,
+    segmentSequence,
     fieldPosition,
     ...more,
   });
@@ -285,7 +303,11 @@ function checkValue(
 
 type Definitions = Record<string, HL7MessageSegmentsDefinition>;
 
-function validateStructure(message: HL7Message<any>, errors: HL7Error[]) {
+function validateStructure(
+  message: HL7Message<any>,
+  sequences: Map<HL7Segment, number>,
+  errors: HL7Error[],
+) {
   const name = message.structureName;
   const definition = name && message.dictionary.messages[name];
   if (!definition || !definition.segments) return;
@@ -370,7 +392,7 @@ function validateStructure(message: HL7Message<any>, errors: HL7Error[]) {
       errors.push(
         error(100, `${name}: ${segment.segmentType} is out of place`, {
           segmentType: segment.segmentType,
-          segmentSequence: segment.sequence,
+          segmentSequence: sequences.get(segment),
         }),
       );
     }
