@@ -1,6 +1,22 @@
 # Changelog
 
-<!-- rman:documented-up-to 2ab6898740bc58b3258ab64fe131cbc384bc5c06 -->
+<!-- rman:documented-up-to ff159be1e8b0ec8159eb3e702b3513beed91eea1 -->
+
+## v2.4.7 (2026-12-26)
+
+### 🐛 Bug Fixes
+
+- **validator:** number the segments once per validation (d1f9267)
+
+### 📦 Build System
+
+- **deps:** refresh the lockfile (8c5f95f)
+
+### 🧹 Chores
+
+- sync lockfile [skip ci] (32022c1)
+
+---
 
 ## v2.4.6 (2026-12-24)
 
